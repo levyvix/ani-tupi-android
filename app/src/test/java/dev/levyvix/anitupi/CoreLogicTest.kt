@@ -19,6 +19,7 @@ import dev.levyvix.anitupi.data.plugins.AnimesOnlineIOPlugin
 import dev.levyvix.anitupi.data.plugins.PluginKit
 import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.LibraryViewModel
@@ -494,6 +495,28 @@ class CoreLogicTest {
             dev.levyvix.anitupi.airing.AiringWorker
                 .airedEpisodes(unknown),
         )
+    }
+
+    @Test
+    fun marksEpisodeWatchedOnlyAtSeventyPercent() {
+        assertFalse(PlaybackProgress.shouldMarkWatched(0L, 100_000L))
+        assertFalse(PlaybackProgress.shouldMarkWatched(69_999L, 100_000L))
+        assertTrue(PlaybackProgress.shouldMarkWatched(70_000L, 100_000L))
+        assertTrue(PlaybackProgress.shouldMarkWatched(95_000L, 100_000L))
+        assertFalse(PlaybackProgress.shouldMarkWatched(100_000L, 0L))
+        assertFalse(PlaybackProgress.shouldMarkWatched(0L, 0L))
+    }
+
+    @Test
+    fun resumesSavedPositionExceptWhenNearEnd() {
+        assertEquals(0L, PlaybackProgress.resumePositionMs(0L, 100_000L))
+        assertEquals(0L, PlaybackProgress.resumePositionMs(-1L, 100_000L))
+        assertEquals(42_000L, PlaybackProgress.resumePositionMs(42_000L, 100_000L))
+        assertEquals(42_000L, PlaybackProgress.resumePositionMs(42_000L, 0L))
+        assertEquals(96_999L, PlaybackProgress.resumePositionMs(96_999L, 100_000L))
+        assertEquals(0L, PlaybackProgress.resumePositionMs(97_000L, 100_000L))
+        assertEquals(0L, PlaybackProgress.resumePositionMs(100_000L, 100_000L))
+        assertEquals("2-5", PlaybackProgress.episodeKey(2, 5))
     }
 
     @Test
