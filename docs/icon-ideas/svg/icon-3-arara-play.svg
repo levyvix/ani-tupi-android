@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="220" fill="#0E0E0E"/>
+  <!-- wing / play -->
+  <path d="M372 246 L372 790 L860 518 Z" fill="#FFB454"/>
+  <path d="M430 340 L430 700 L742 520 Z" fill="#E4572E"/>
+  <path d="M496 418 L496 622 L646 520 Z" fill="#F2EDE4"/>
+  <!-- head -->
+  <circle cx="308" cy="356" r="154" fill="#E4572E"/>
+  <path d="M292 208 Q360 150 436 206 Q380 206 342 252 Z" fill="#FFB454"/>
+  <circle cx="356" cy="384" r="84" fill="#F2EDE4"/>
+  <circle cx="366" cy="358" r="26" fill="#0E0E0E"/>
+  <circle cx="374" cy="350" r="8" fill="#F2EDE4"/>
+  <!-- beak -->
+  <path d="M436 356 Q548 380 576 462 Q496 452 438 430 Z" fill="#262626"/>
+  <path d="M452 430 Q500 466 576 462 Q500 500 446 470 Z" fill="#3C3C3C"/>
+  <!-- feet line -->
+  <rect x="300" y="770" width="176" height="34" rx="17" fill="#FFB454"/>
+</svg>

@@ -173,7 +173,7 @@ class AiringWorker(
         val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_download_stat)
+                .setSmallIcon(R.drawable.ic_notification_torii)
                 .setContentTitle(context.getString(R.string.airing_notification_title))
                 .setContentText(context.getString(R.string.airing_notification_text, count))
                 .setAutoCancel(true)

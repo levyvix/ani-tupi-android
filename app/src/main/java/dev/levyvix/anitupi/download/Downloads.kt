@@ -137,7 +137,7 @@ class AniTupiDownloadService :
         500L,
         Downloads.CHANNEL_ID,
         R.string.download_channel_name,
-        R.drawable.ic_download_stat,
+        R.drawable.ic_notification_torii,
     ) {
     override fun onCreate() {
         super.onCreate()
@@ -158,7 +158,7 @@ class AniTupiDownloadService :
         val builder =
             NotificationCompat
                 .Builder(this, Downloads.CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_download_stat)
+                .setSmallIcon(R.drawable.ic_notification_torii)
                 .setContentTitle(getString(R.string.download_notification_title))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
