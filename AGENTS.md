@@ -15,6 +15,13 @@ export ANDROID_HOME=$HOME/Android/Sdk
 Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 `scripts/build-install.sh`; screenshots via `adb exec-out screencap -p > shot.png`.
 
+## Fluxo de mudanças
+
+- Nunca commitar direto em `main`: criar branch descritiva, abrir PR, aguardar o workflow
+  **CI** (ktlintCheck + testes + assembleDebug) passar e então fazer merge da PR.
+- O merge em `main` dispara o workflow **Release APK**; as notas da release listam as
+  PRs mescladas desde a release anterior (via `scripts/release_notes.py`).
+
 ## Qualidade
 
 - Antes de commitar, os hooks do pre-commit rodam `:app:ktlintFormat`, `:app:ktlintCheck`
