@@ -49,6 +49,7 @@ class PlayerViewModel(
     private var loadJob: Job? = null
     private var lastKnownPositionMs = 0L
     private var lastSavedPositionMs = 0L
+    private var lastSavedDurationMs = 0L
     private var lastPositionSaveAt = 0L
 
     init {
@@ -78,6 +79,7 @@ class PlayerViewModel(
                 ?: 0L
         lastKnownPositionMs = resumeMs
         lastSavedPositionMs = resumeMs
+        lastSavedDurationMs = history.episodeDurationsMs[episodeKey] ?: 0L
         lastPositionSaveAt = 0L
         _state.value =
             s.copy(
@@ -191,20 +193,24 @@ class PlayerViewModel(
         if (PlaybackProgress.shouldMarkWatched(positionMs, durationMs)) {
             markWatchedIfNeeded(request, episode)
         }
-        if (positionMs == lastSavedPositionMs) return
+        if (positionMs == lastSavedPositionMs && durationMs <= lastSavedDurationMs) return
         val now = SystemClock.elapsedRealtime()
         if (lastPositionSaveAt > 0L && now - lastPositionSaveAt < POSITION_SAVE_INTERVAL_MS) return
-        savePosition(request, episode, positionMs)
+        savePosition(request, episode, positionMs, durationMs)
         lastSavedPositionMs = positionMs
+        lastSavedDurationMs = durationMs
         lastPositionSaveAt = now
     }
 
     /** Immediate save for the current episode (pause, app background, back). */
-    fun saveCurrentPlaybackPosition(positionMs: Long) {
+    fun saveCurrentPlaybackPosition(
+        positionMs: Long,
+        durationMs: Long = 0L,
+    ) {
         val s = _state.value
         if (s.request == null || s.episode == null || positionMs < 0L) return
         lastKnownPositionMs = positionMs
-        savePosition(s.request, s.episode, positionMs)
+        savePosition(s.request, s.episode, positionMs, durationMs)
     }
 
     /** Immediate save for a specific episode; used when the player is disposed during episode changes. */
@@ -212,15 +218,17 @@ class PlayerViewModel(
         request: PlaybackRequest?,
         episode: Episode?,
         positionMs: Long,
+        durationMs: Long = 0L,
     ) {
         if (request == null || episode == null || positionMs < 0L) return
-        savePosition(request, episode, positionMs)
+        savePosition(request, episode, positionMs, durationMs)
     }
 
     private fun savePosition(
         request: PlaybackRequest,
         episode: Episode,
         positionMs: Long,
+        durationMs: Long,
     ) {
         val key = PlaybackProgress.episodeKey(episode.season, episode.number)
         container.history.savePosition(
@@ -228,6 +236,7 @@ class PlayerViewModel(
             animeUrl = request.animeUrl,
             episodeKey = key,
             positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = durationMs.coerceAtLeast(0L),
         )
     }
 

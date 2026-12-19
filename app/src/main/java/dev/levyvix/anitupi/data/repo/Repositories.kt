@@ -87,13 +87,28 @@ class HistoryRepository(
         animeUrl: String,
         episodeKey: String,
         positionMs: Long,
+        durationMs: Long = 0L,
     ) {
         val existing = find(source, animeUrl) ?: return
         val clamped = positionMs.coerceAtLeast(0L)
-        if (existing.episodePositionsMs[episodeKey] == clamped) return
+        val nextDuration =
+            durationMs.takeIf { it > 0L }
+                ?: existing.episodeDurationsMs[episodeKey]
+                ?: 0L
+        if (existing.episodePositionsMs[episodeKey] == clamped &&
+            (existing.episodeDurationsMs[episodeKey] ?: 0L) == nextDuration
+        ) {
+            return
+        }
         upsert(
             existing.copy(
                 episodePositionsMs = existing.episodePositionsMs + (episodeKey to clamped),
+                episodeDurationsMs =
+                    if (nextDuration > 0L) {
+                        existing.episodeDurationsMs + (episodeKey to nextDuration)
+                    } else {
+                        existing.episodeDurationsMs
+                    },
             ),
         )
     }

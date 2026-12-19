@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.ErrorState
@@ -72,6 +73,10 @@ fun HomeScreen(
     val newEpisodes =
         remember(lists) {
             HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
+        }
+    val continueEntries =
+        remember(history) {
+            history.filterNot { PlaybackProgress.isCompleted(it) }.take(12)
         }
 
     LazyColumn(
@@ -167,17 +172,17 @@ fun HomeScreen(
             }
         }
 
-        if (history.isNotEmpty()) {
+        if (continueEntries.isNotEmpty()) {
             item {
                 SectionHeader(
                     title = "Continuar assistindo",
                     actionLabel = "Histórico",
-                    onAction = { history.firstOrNull()?.let(onContinueWatching) },
+                    onAction = { continueEntries.firstOrNull()?.let(onContinueWatching) },
                 )
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(history.take(12), key = { it.key }) { entry ->
+                    items(continueEntries, key = { it.key }) { entry ->
                         ContinueCard(entry = entry, onClick = { onContinueWatching(entry) })
                     }
                 }
@@ -398,14 +403,8 @@ private fun ContinueCard(
 ) {
     val colors = LocalAniColors.current
     val total = entry.totalEpisodes
-    val progress =
-        if (total > 0) {
-            (entry.watchedEpisodes.size.toFloat() / total).coerceIn(0f, 1f)
-        } else if (entry.episodeNumber > 0) {
-            (entry.episodeNumber.toFloat() / (entry.episodeNumber + 1)).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+    val targetEpisode = PlaybackProgress.continueEpisodeNumber(entry)
+    val progress = PlaybackProgress.episodeProgress(entry, targetEpisode)
     HairlineCard(
         modifier = Modifier.width(260.dp),
         onClick = onClick,
@@ -428,7 +427,7 @@ private fun ContinueCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     buildString {
-                        append("EP ${entry.episodeNumber}")
+                        append("EP $targetEpisode")
                         if (total > 0) append(" de $total")
                     },
                     style = MaterialTheme.typography.labelMedium,
