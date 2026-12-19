@@ -100,6 +100,35 @@ class CoreLogicTest {
     }
 
     @Test
+    fun filtersSourcesByDesiredSeason() {
+        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto 3rd Season", emptyMap(), 3))
+        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto 3rd Season - Dublado", emptyMap(), 3))
+        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "3"), 3))
+        assertFalse(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", emptyMap(), 3))
+        assertFalse(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "1"), 3))
+        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "1"), 1))
+        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Qualquer Anime", emptyMap(), 1))
+    }
+
+    @Test
+    fun labelsEpisodesWithAnimeSeasonWhenBatchHasNoSeason() {
+        val episodes =
+            AnimeRepository.normalizeEpisodes(
+                listOf(
+                    ScrapedEpisodes(
+                        titles = listOf("Episódio 1", "Episódio 2"),
+                        urls = listOf("https://a/1", "https://a/2"),
+                        source = "teste",
+                    ),
+                ),
+                "teste",
+                fallbackSeason = 3,
+            )
+        assertEquals(listOf(3, 3), episodes.map { it.season })
+        assertEquals(listOf(1, 2), episodes.map { it.number })
+    }
+
+    @Test
     fun parsesRangeInputs() {
         val available = (1..12).toList()
         assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), DetailViewModel.parseRange("1-", available))

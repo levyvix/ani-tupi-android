@@ -155,7 +155,7 @@ class AnimeRepository(
                         emptyList()
                     }
                 } ?: emptyList()
-            normalizeEpisodes(batches, meta.source)
+            normalizeEpisodes(batches, meta.source, TextUtils.seasonNumber(meta.title))
         }
 
     suspend fun episodes(
@@ -198,6 +198,7 @@ class AnimeRepository(
         fun normalizeEpisodes(
             batches: List<ScrapedEpisodes>,
             source: String,
+            fallbackSeason: Int = 1,
         ): List<Episode> {
             val result = LinkedHashMap<Pair<Int, Int>, Episode>()
             for (batch in batches) {
@@ -208,7 +209,13 @@ class AnimeRepository(
                     val url = batch.urls[i]
                     if (!url.startsWith("http")) continue
                     val number = TextUtils.episodeNumber(title) ?: continue
-                    val season = if (batch.season > 1) batch.season else TextUtils.seasonNumber(title)
+                    val titleSeason = TextUtils.seasonNumber(title)
+                    val season =
+                        when {
+                            batch.season > 1 -> batch.season
+                            titleSeason > 1 -> titleSeason
+                            else -> fallbackSeason.coerceAtLeast(1)
+                        }
                     val key = season to number
                     if (key !in result) {
                         result[key] =

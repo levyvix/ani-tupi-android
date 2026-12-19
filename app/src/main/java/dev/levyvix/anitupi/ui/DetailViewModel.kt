@@ -139,41 +139,67 @@ class DetailViewModel(
         title: String,
         initial: List<AnimeSource>,
     ) {
-        val queries =
+        val primary = title.ifBlank { media?.displayTitle.orEmpty() }.trim()
+        val desiredSeason = TextUtils.seasonNumber(primary)
+        val secondary =
             buildList {
-                if (title.isNotBlank()) add(title)
-                media?.title?.romaji?.let { if (it.isNotBlank() && it != title) add(it) }
-                media?.title?.english?.let { if (it.isNotBlank() && it != title) add(it) }
-            }.distinct()
-        if (queries.isEmpty()) {
+                media?.title?.romaji?.let { if (it.isNotBlank()) add(it) }
+                media?.title?.english?.let { if (it.isNotBlank()) add(it) }
+                media?.title?.native?.let { if (it.isNotBlank()) add(it) }
+            }.distinct().filter { it != primary }
+        if (primary.isBlank() && secondary.isEmpty()) {
             _state.value = _state.value.copy(sourcesDone = true)
             return
         }
         var merged = initial
-        coroutineScope {
-            queries.forEach { q ->
-                launch {
-                    try {
-                        container.anime.searchIncremental(q) { hits ->
-                            val incoming = hits.flatMap { it.sources }
-                            // One chip per plugin: the first (best-ranked) URL wins.
-                            val combined = (merged + incoming).distinctBy { it.source }
-                            if (combined.size != merged.size) {
-                                merged = combined
-                                _state.value = _state.value.copy(sources = combined)
-                                if (_state.value.selectedSource == null && combined.isNotEmpty()) {
-                                    selectSource(combined.first())
-                                }
+        val seenPlugins = initial.map { it.source }.toMutableSet()
+
+        suspend fun runQuery(query: String) {
+            try {
+                container.anime.searchIncremental(query) { hits ->
+                    val incoming =
+                        hits.flatMap { hit ->
+                            hit.sources.filter { source ->
+                                // Never let a season 1 page play as season 3 (or vice versa).
+                                matchesDesiredSeason(hit.title, source.params, desiredSeason) &&
+                                    source.source !in seenPlugins
                             }
                         }
-                    } catch (_: Exception) {
-                        // another query or source can still succeed
+                    if (incoming.isNotEmpty()) {
+                        // One chip per plugin; earlier (higher-ranked) queries keep priority.
+                        val fresh = incoming.distinctBy { it.source }
+                        merged = merged + fresh
+                        seenPlugins.addAll(fresh.map { it.source })
+                        _state.value = _state.value.copy(sources = merged)
+                        if (_state.value.selectedSource == null && merged.isNotEmpty()) {
+                            selectSource(merged.first())
+                        }
                     }
+                }
+            } catch (_: Exception) {
+                // another query or source can still succeed
+            }
+        }
+
+        // The anime's own title (romaji/display title) is authoritative: its results
+        // arrive first and pick the right season. Alternate titles only fill gaps.
+        if (primary.isNotBlank()) runQuery(primary)
+        val enabledCount = container.plugins.enabled().size
+        if (secondary.isNotEmpty() && (merged.isEmpty() || seenPlugins.size < enabledCount)) {
+            coroutineScope {
+                secondary.forEach { query ->
+                    launch { runQuery(query) }
                 }
             }
         }
         _state.value = _state.value.copy(sourcesDone = true)
     }
+
+    private fun matchesDesiredSeason(
+        hitTitle: String,
+        params: Map<String, String>,
+        desiredSeason: Int,
+    ): Boolean = matchesDesiredSeasonTitle(hitTitle, params, desiredSeason)
 
     fun selectSource(source: AnimeSource) {
         val current = _state.value
@@ -394,6 +420,29 @@ class DetailViewModel(
     }
 
     companion object {
+        /**
+         * A source is compatible with a season-specific anime (e.g. "3rd Season")
+         * when its title or `season` param points to the same season. Non-season
+         * anime (season 1) accept every source.
+         */
+        fun matchesDesiredSeasonTitle(
+            hitTitle: String,
+            params: Map<String, String>,
+            desiredSeason: Int,
+        ): Boolean {
+            if (desiredSeason <= 1) return true
+            val fromParams = params["season"]?.toIntOrNull()
+            val fromTitle = TextUtils.seasonNumber(hitTitle)
+            val sourceSeason =
+                when {
+                    fromParams != null && fromParams > 1 -> fromParams
+                    fromTitle > 1 -> fromTitle
+                    fromParams != null -> fromParams
+                    else -> fromTitle
+                }
+            return sourceSeason == desiredSeason
+        }
+
         fun parseRange(
             input: String,
             available: List<Int>,

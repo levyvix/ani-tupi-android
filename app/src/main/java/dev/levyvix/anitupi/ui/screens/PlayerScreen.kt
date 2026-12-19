@@ -2,11 +2,19 @@
 
 package dev.levyvix.anitupi.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,18 +30,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,12 +64,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -67,6 +92,14 @@ import dev.levyvix.anitupi.ui.components.PrimaryButton
 import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
+import kotlinx.coroutines.delay
+
+private tailrec fun Context.playerActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.playerActivity()
+        else -> null
+    }
 
 @Composable
 fun PlayerScreen(
@@ -77,9 +110,42 @@ fun PlayerScreen(
     val state by viewModel.state.collectAsState()
     val colors = LocalAniColors.current
     val context = LocalContext.current
+    val view = LocalView.current
+    val configuration = LocalConfiguration.current
     val source = state.currentSource
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableStateOf(0) }
     var showEpisodes by remember { mutableStateOf(false) }
     var showSpeedMenu by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var scrubPosition by remember { mutableStateOf<Float?>(null) }
+
+    fun bumpControls() {
+        controlsVisible = true
+        interactionTick++
+    }
+
+    // Immersive fullscreen while this screen is on top; system bars show temporarily on swipe.
+    DisposableEffect(Unit) {
+        val activity = context.playerActivity()
+        val controller = activity?.let { WindowCompat.getInsetsController(it.window, view) }
+        controller?.apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            controller?.apply {
+                isAppearanceLightStatusBars = !colors.isDark
+                isAppearanceLightNavigationBars = !colors.isDark
+            }
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -88,53 +154,104 @@ fun PlayerScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (source != null) {
-            val player =
-                remember(source.url, state.attempt) {
-                    val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
-                    val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
-                    ExoPlayer
-                        .Builder(context)
-                        .setMediaSourceFactory(mediaSourceFactory)
-                        .build()
-                        .apply {
-                            val builder = MediaItem.Builder().setUri(source.url)
-                            val mime = source.mimeType
-                            when {
-                                mime != null &&
-                                    dev.levyvix.anitupi.data.net.Http
-                                        .isHlsMime(mime) ->
-                                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                                source.url.contains(".m3u8") || source.url.contains("m3u8") ->
-                                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                                mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
-                            }
-                            setMediaItem(builder.build())
-                            prepare()
-                            playWhenReady = true
-                            setPlaybackSpeed(state.playbackSpeed)
-                            addListener(
-                                object : Player.Listener {
-                                    override fun onPlaybackStateChanged(playbackState: Int) {
-                                        if (playbackState == Player.STATE_ENDED) {
-                                            viewModel.nextEpisode()
+    LaunchedEffect(state.error) {
+        if (state.error != null) controlsVisible = true
+    }
+
+    // Auto-hide the overlay controls a few seconds after the last interaction while playing.
+    LaunchedEffect(controlsVisible, interactionTick, isPlaying, showSpeedMenu, showEpisodes, state.error) {
+        if (controlsVisible && !showSpeedMenu && !showEpisodes && state.error == null) {
+            delay(3500)
+            if (isPlaying) controlsVisible = false
+        }
+    }
+
+    val player =
+        remember(source?.url, state.attempt) {
+            if (source == null) {
+                null
+            } else {
+                val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
+                val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
+                ExoPlayer
+                    .Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build()
+                    .apply {
+                        val builder = MediaItem.Builder().setUri(source.url)
+                        val mime = source.mimeType
+                        when {
+                            mime != null &&
+                                dev.levyvix.anitupi.data.net.Http
+                                    .isHlsMime(mime) ->
+                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                            source.url.contains(".m3u8") || source.url.contains("m3u8") ->
+                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                            mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
+                        }
+                        setMediaItem(builder.build())
+                        prepare()
+                        playWhenReady = true
+                        setPlaybackSpeed(state.playbackSpeed)
+                        addListener(
+                            object : Player.Listener {
+                                override fun onIsPlayingChanged(playing: Boolean) {
+                                    isPlaying = playing
+                                }
+
+                                override fun onPlaybackStateChanged(playbackState: Int) {
+                                    isBuffering = playbackState == Player.STATE_BUFFERING
+                                    if (playbackState == Player.STATE_READY) {
+                                        isPlaying = playWhenReady
+                                        if (durationMs <= 0) {
+                                            durationMs = duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
                                         }
                                     }
-
-                                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                        viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
+                                    if (playbackState == Player.STATE_ENDED) {
+                                        viewModel.nextEpisode()
                                     }
-                                },
-                            )
-                        }
-                }
-            DisposableEffect(player) {
-                onDispose { player.release() }
+                                }
+
+                                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                                    viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
+                                }
+                            },
+                        )
+                    }
             }
-            LaunchedEffect(player, state.playbackSpeed) {
-                player.setPlaybackSpeed(state.playbackSpeed)
+        }
+
+    LaunchedEffect(player, state.playbackSpeed) {
+        player?.setPlaybackSpeed(state.playbackSpeed)
+    }
+    DisposableEffect(player) {
+        onDispose { player?.release() }
+    }
+
+    LaunchedEffect(player) {
+        while (player != null) {
+            if (scrubPosition == null) {
+                positionMs = player.currentPosition.coerceAtLeast(0)
             }
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+            delay(400)
+        }
+    }
+
+    fun toggleFullscreen() {
+        val activity = context.playerActivity() ?: return
+        val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        activity.requestedOrientation =
+            if (landscape) {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        bumpControls()
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (player != null) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -144,26 +261,42 @@ fun PlayerScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                        useController = true
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         keepScreenOn = true
                         setBackgroundColor(android.graphics.Color.BLACK)
                         this.player = player
                     }
                 },
-                update = { view ->
-                    if (view.player !== player) view.player = player
+                update = { playerView ->
+                    if (playerView.player !== player) playerView.player = player
                 },
             )
         }
 
-        if (state.loading || (source == null && state.error == null && !state.loading)) {
+        // Tap anywhere toggles the overlay controls.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    controlsVisible = !controlsVisible
+                    interactionTick++
+                },
+        )
+
+        if (state.loading || (source == null && state.error == null)) {
             Column(
                 Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator(color = colors.accent, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp))
+                CircularProgressIndicator(
+                    color = colors.accent,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(32.dp),
+                )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     if (state.loading) "Extraindo vídeo…" else "Carregando episódio…",
@@ -179,6 +312,12 @@ fun PlayerScreen(
                     )
                 }
             }
+        } else if (isBuffering && state.error == null) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.align(Alignment.Center).size(34.dp),
+            )
         }
 
         if (state.error != null) {
@@ -219,111 +358,133 @@ fun PlayerScreen(
             }
         }
 
-        // Top overlay
-        Row(
-            Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .background(Color(0x99000000))
-                .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Top overlay: back, title, speed, fullscreen, episodes.
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar", tint = Color.White)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    state.request?.animeTitle ?: "Reprodutor",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                state.episode?.let { ep ->
-                    val total = state.request?.episodes?.size ?: 0
-                    val pos = state.episodeIndex + 1
-                    Text(
-                        buildString {
-                            append("EP ${ep.number}")
-                            if (total > 0) append(" · $pos/$total")
-                            append(" · ${pluginNames[ep.source] ?: ep.source}")
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0xCC000000),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = {
+                            bumpControls()
+                            onBack()
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFBEBEBE),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Box {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(Dimens.smallRadius))
-                        .background(Color(0x33FFFFFF))
-                        .clickable { showSpeedMenu = true }
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        formatSpeed(state.playbackSpeed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
-                androidx.compose.material3.DropdownMenu(
-                    expanded = showSpeedMenu,
-                    onDismissRequest = { showSpeedMenu = false },
-                    containerColor = Color(0xFF1E1E1E),
-                ) {
-                    PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
-                        val selected = state.playbackSpeed == speed
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = {
-                                Text(
-                                    formatSpeed(speed) + if (speed == 1f) "  · padrão" else "",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) colors.accent else Color(0xFFEDEDED),
-                                )
-                            },
-                            onClick = {
-                                viewModel.setPlaybackSpeed(speed)
-                                showSpeedMenu = false
-                            },
-                        )
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar", tint = Color.White)
                     }
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            if (state.sources.size > 1) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(Dimens.smallRadius))
-                        .background(Color(0x33FFFFFF))
-                        .clickable { viewModel.tryNextSource() }
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "Fonte ${state.sourceIndex + 1}/${state.sources.size}",
-                            style = MaterialTheme.typography.labelSmall,
+                            state.request?.animeTitle ?: "Reprodutor",
+                            style = MaterialTheme.typography.titleSmall,
                             color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        state.episode?.let { ep ->
+                            val total = state.request?.episodes?.size ?: 0
+                            val pos = state.episodeIndex + 1
+                            Text(
+                                buildString {
+                                    append("EP ${ep.number}")
+                                    if (total > 0) append(" · $pos/$total")
+                                    append(" · ${pluginNames[ep.source] ?: ep.source}")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFBEBEBE),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Box {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(Dimens.smallRadius))
+                                .background(Color(0x33FFFFFF))
+                                .clickable {
+                                    showSpeedMenu = true
+                                    bumpControls()
+                                }.padding(horizontal = 9.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                formatSpeed(state.playbackSpeed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSpeedMenu,
+                            onDismissRequest = {
+                                showSpeedMenu = false
+                                bumpControls()
+                            },
+                            containerColor = Color(0xFF1E1E1E),
+                        ) {
+                            PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
+                                val selected = state.playbackSpeed == speed
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            formatSpeed(speed) + if (speed == 1f) "  · padrão" else "",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) colors.accent else Color(0xFFEDEDED),
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setPlaybackSpeed(speed)
+                                        showSpeedMenu = false
+                                        bumpControls()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = { toggleFullscreen() },
+                    ) {
+                        val landscape =
+                            configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        Icon(
+                            imageVector = if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                            contentDescription = if (landscape) "Sair da tela cheia" else "Tela cheia",
+                            tint = Color.White,
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            showEpisodes = true
+                            bumpControls()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.FormatListNumbered, "Episódios", tint = Color.White)
+                    }
                 }
-            }
-            IconButton(onClick = { showEpisodes = true }) {
-                Icon(Icons.Rounded.FormatListNumbered, "Episódios", tint = Color.White)
             }
         }
 
         state.notice?.let { notice ->
             Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp),
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp),
             ) {
                 Box(
                     Modifier
@@ -337,36 +498,156 @@ fun PlayerScreen(
             }
         }
 
-        // Bottom overlay (episode navigation) sits above navigation bar.
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        // Bottom overlay: seek bar, times, previous/play/next, source switch.
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            if (state.hasPrev) {
-                PlayerNavButton(icon = Icons.Rounded.SkipPrevious, label = "Anterior") {
-                    viewModel.previousEpisode()
-                }
-            } else {
-                Spacer(Modifier.width(1.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    state.sources.getOrNull(state.sourceIndex)?.let { "Fonte ${state.sourceIndex + 1}/${state.sources.size}" } ?: "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFBDBDBD),
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to Color(0xDD000000),
+                        ),
+                    ).navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                val fraction =
+                    scrubPosition ?: if (durationMs > 0) {
+                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                Slider(
+                    value = fraction,
+                    onValueChange = { value ->
+                        scrubPosition = value
+                        interactionTick++
+                    },
+                    onValueChangeFinished = {
+                        scrubPosition?.let { value ->
+                            if (durationMs > 0) player?.seekTo((value * durationMs).toLong())
+                        }
+                        scrubPosition = null
+                        bumpControls()
+                    },
+                    valueRange = 0f..1f,
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = colors.accent,
+                            activeTrackColor = colors.accent,
+                            inactiveTrackColor = Color(0x55FFFFFF),
+                        ),
                 )
-            }
-            if (state.hasNext) {
-                PlayerNavButton(icon = Icons.Rounded.SkipNext, label = "Próximo") {
-                    viewModel.nextEpisode()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val shownPosition =
+                        scrubPosition?.let { (it * durationMs).toLong() } ?: positionMs
+                    Text(
+                        formatTime(shownPosition),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE0E0E0),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        formatTime(durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE0E0E0),
+                    )
                 }
-            } else {
-                Spacer(Modifier.width(1.dp))
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(84.dp)) {
+                        if (state.hasPrev) {
+                            PlayerControlButton(
+                                icon = Icons.Rounded.SkipPrevious,
+                                label = "Anterior",
+                                onClick = {
+                                    viewModel.previousEpisode()
+                                    bumpControls()
+                                },
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(58.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xCCFFFFFF))
+                                .clickable {
+                                    val current = player
+                                    if (current != null) {
+                                        if (current.isPlaying) current.pause() else current.play()
+                                        bumpControls()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                                tint = Color(0xFF111111),
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                        if (state.hasNext) {
+                            PlayerControlButton(
+                                icon = Icons.Rounded.SkipNext,
+                                label = "Próximo",
+                                onClick = {
+                                    viewModel.nextEpisode()
+                                    bumpControls()
+                                },
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.width(84.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.sources.size > 1) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(Color(0x33FFFFFF))
+                                    .clickable {
+                                        viewModel.tryNextSource()
+                                        bumpControls()
+                                    }.padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.SwapHoriz,
+                                        null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        "${state.sourceIndex + 1}/${state.sources.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -396,6 +677,7 @@ fun PlayerScreen(
                                 .clickable {
                                     showEpisodes = false
                                     viewModel.playEpisodeAt(index)
+                                    bumpControls()
                                 }.padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -421,7 +703,14 @@ fun PlayerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showEpisodes = false }) { Text("Fechar", color = colors.accent) }
+                TextButton(
+                    onClick = {
+                        showEpisodes = false
+                        bumpControls()
+                    },
+                ) {
+                    Text("Fechar", color = colors.accent)
+                }
             },
         )
     }
@@ -432,9 +721,21 @@ private fun formatSpeed(speed: Float): String {
     return "${value}x"
 }
 
+private fun formatTime(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val seconds = totalSeconds % 60
+    val minutes = (totalSeconds / 60) % 60
+    val hours = totalSeconds / 3600
+    return if (hours > 0) {
+        String.format("%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format("%02d:%02d", minutes, seconds)
+    }
+}
+
 @Composable
-private fun PlayerNavButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun PlayerControlButton(
+    icon: ImageVector,
     label: String,
     onClick: () -> Unit,
 ) {

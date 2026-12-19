@@ -96,6 +96,14 @@ fun DetailScreen(
         remember(history, source) {
             if (source != null) history.firstOrNull { it.source == source.source && it.animeUrl == source.url } else null
         }
+    // "Continuar de onde parei": usa o maior progresso entre o histórico local e o AniList.
+    val anilistProgress = state.media?.mediaListEntry?.progress ?: 0
+    val localWatched = historyEntry?.watchedEpisodes.orEmpty()
+    val maxWatched = maxOf(anilistProgress, localWatched.maxOrNull() ?: 0)
+    val resumeEpisode =
+        remember(state.episodes, maxWatched) {
+            if (maxWatched > 0) state.episodes.firstOrNull { it.number > maxWatched } else null
+        }
 
     LaunchedEffect(state.episodes, state.pendingAutoPlay) {
         val wanted = state.pendingAutoPlay
@@ -126,6 +134,7 @@ fun DetailScreen(
                         media = state.media,
                         title = state.title,
                         historyEntry = historyEntry,
+                        progress = maxWatched,
                     )
                 }
                 item {
@@ -136,24 +145,19 @@ fun DetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val firstEpisode = state.episodes.firstOrNull()
-                            val continueEntry = historyEntry
+                            val targetEpisode = resumeEpisode ?: firstEpisode
                             PrimaryButton(
                                 text =
                                     when {
-                                        continueEntry != null && continueEntry.watchedEpisodes.isNotEmpty() ->
-                                            "Continuar EP ${continueEntry.episodeNumber}"
+                                        resumeEpisode != null -> "Continuar EP ${resumeEpisode.number}"
                                         firstEpisode != null -> "Assistir EP ${firstEpisode.number}"
                                         else -> "Assistir"
                                     },
                                 icon = Icons.Rounded.PlayArrow,
                                 enabled = state.episodes.isNotEmpty() && !state.episodesLoading,
                                 onClick = {
-                                    val target =
-                                        historyEntry?.let { entry ->
-                                            state.episodes.firstOrNull { it.number == entry.episodeNumber }
-                                        } ?: state.episodes.firstOrNull()
-                                    if (target != null) {
-                                        viewModel.playEpisode(target)
+                                    if (targetEpisode != null) {
+                                        viewModel.playEpisode(targetEpisode)
                                         onPlay()
                                     }
                                 },
@@ -287,7 +291,7 @@ fun DetailScreen(
                     items(state.episodes, key = { "${it.season}-${it.number}-${it.url}" }) { episode ->
                         EpisodeRow(
                             episode = episode,
-                            watched = historyEntry?.watchedEpisodes?.contains(episode.number) == true,
+                            watched = episode.number <= anilistProgress || localWatched.contains(episode.number),
                             downloading = episode.number in state.downloading,
                             onPlay = {
                                 viewModel.playEpisode(episode)
@@ -444,6 +448,7 @@ private fun HeroHeader(
     media: AlMedia?,
     title: String,
     historyEntry: HistoryEntry?,
+    progress: Int,
 ) {
     val colors = LocalAniColors.current
     val backdrop = media?.bannerImage ?: media?.cover
@@ -519,11 +524,11 @@ private fun HeroHeader(
                     }
                 }
             }
-            if (historyEntry != null) {
+            if (progress > 0) {
                 Spacer(Modifier.height(8.dp))
+                val total = media?.totalEpisodes ?: historyEntry?.totalEpisodes ?: 0
                 Text(
-                    "Assistindo · EP ${historyEntry.episodeNumber}" +
-                        if (historyEntry.totalEpisodes > 0) " de ${historyEntry.totalEpisodes}" else "",
+                    "Assistindo · EP $progress" + if (total > 0) " de $total" else "",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accent,
                 )

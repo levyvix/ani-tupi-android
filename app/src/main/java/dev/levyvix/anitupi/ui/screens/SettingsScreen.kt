@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -320,7 +321,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             if (update.info.notes.isNotBlank()) {
                                 Spacer(Modifier.height(5.dp))
                                 Text(
-                                    update.info.notes.trim(),
+                                    cleanReleaseNotes(update.info.notes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textWeak,
                                     maxLines = 6,
@@ -419,6 +420,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         onValueChange = { githubTokenInput = it },
                         singleLine = true,
                         label = { Text("Token do GitHub") },
+                        visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -458,3 +460,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
     }
 }
+
+private fun cleanReleaseNotes(notes: String): String =
+    notes
+        .replace("**", "")
+        .replace("`", "")
+        .replace(Regex("(?m)^#+\\s*"), "")
+        .replace(Regex("\\n{3,}"), "\n\n")
+        .trim()
