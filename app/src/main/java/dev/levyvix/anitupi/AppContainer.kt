@@ -25,7 +25,7 @@ class AppContainer(
     val settings = SettingsRepository(prefs)
     val history = HistoryRepository(prefs)
     val airing = AiringRepository(prefs)
-    val auth = AuthRepository(prefs)
+    val auth = AuthRepository(appContext, prefs)
     val downloads = DownloadsRepository(prefs)
     val anilist = AniListClient()
     val anilistRepo = AniListRepository(anilist, auth)

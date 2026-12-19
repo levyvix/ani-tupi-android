@@ -111,6 +111,7 @@ class AiringRepository(
 }
 
 class AuthRepository(
+    private val context: android.content.Context,
     private val prefs: SharedPreferences,
 ) {
     private val key = "anilist_token"
@@ -134,6 +135,12 @@ class AuthRepository(
             prefs.edit().putString(key, Http.json.encodeToString(AniListToken.serializer(), value)).apply()
         }
         _state.value = value
+        // Agenda o backup do Android para restaurar a conta AniList numa reinstalação.
+        runCatching {
+            android.app.backup
+                .BackupManager(context)
+                .dataChanged()
+        }
     }
 
     fun saveToken(token: AniListToken) = save(token)

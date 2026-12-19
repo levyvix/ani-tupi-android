@@ -208,6 +208,10 @@ class PlayerViewModel(
         _state.value = _state.value.copy(notice = null)
     }
 
+    fun showNotice(text: String) {
+        _state.value = _state.value.copy(notice = text)
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
         _state.value = _state.value.copy(playbackSpeed = clamped)

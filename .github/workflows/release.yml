@@ -39,6 +39,17 @@ jobs:
           yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           "$SDKMGR" "platform-tools" "platforms;android-37.1" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing RELEASE_KEYSTORE_BASE64 secret"; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=${{ secrets.RELEASE_KEY_ALIAS }}" >> "$GITHUB_ENV"
+
       - name: Compute release version
         id: version
         run: |
@@ -51,11 +62,14 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk=ani-tupi-android-${TAG}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Lint, unit tests and debug APK
-        run: ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --console=plain --stacktrace
+      - name: Lint, unit tests and release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleRelease --console=plain --stacktrace
 
       - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.version.outputs.apk }}"
+        run: cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk }}"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
@@ -72,9 +86,9 @@ jobs:
           generate_release_notes: true
           files: ${{ steps.version.outputs.apk }}
           body: |
-            APK de depuração do ani-tupi para Android, gerado automaticamente a partir do commit `${{ github.sha }}`.
+            APK do ani-tupi para Android, assinado com a chave de release do projeto e gerado automaticamente a partir do commit `${{ github.sha }}`.
 
             **Instalação no celular**
             1. Baixe o arquivo `${{ steps.version.outputs.apk }}` abaixo.
             2. Ao abrir, permita a instalação de apps desta fonte quando o Android pedir.
-            3. Instale e abra o ani-tupi. Para atualizar, instale o APK novo por cima do anterior.
+            3. Instale e abra o ani-tupi. Para atualizar, use **Ajustes → Atualizações** no app ou instale o APK novo por cima: a conta AniList, o histórico e os downloads são preservados.

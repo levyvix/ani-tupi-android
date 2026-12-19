@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
@@ -93,6 +94,8 @@ import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 import kotlinx.coroutines.delay
+
+private const val SKIP_INTRO_MS = 80_000L
 
 private tailrec fun Context.playerActivity(): Activity? =
     when (this) {
@@ -516,6 +519,48 @@ fun PlayerScreen(
                     ).navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
+                if (source != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(Dimens.smallRadius))
+                                .background(Color(0xCC1E1E1E))
+                                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(Dimens.smallRadius))
+                                .clickable {
+                                    val current = player ?: return@clickable
+                                    val target = current.currentPosition + SKIP_INTRO_MS
+                                    val clamped =
+                                        if (durationMs > 0) {
+                                            target.coerceAtMost(durationMs)
+                                        } else {
+                                            target
+                                        }
+                                    current.seekTo(clamped)
+                                    positionMs = clamped
+                                    viewModel.showNotice("Intro pulada (+80s)")
+                                    bumpControls()
+                                }.padding(horizontal = 11.dp, vertical = 7.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.FastForward,
+                                    null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    "Pular intro +80s",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
                 val fraction =
                     scrubPosition ?: if (durationMs > 0) {
                         (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
