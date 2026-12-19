@@ -142,7 +142,10 @@ class AnimeRepository(
             }.sortedByDescending { SearchRanking.rank(query, it.title) }
     }
 
-    suspend fun episodes(meta: AnimeMetadata): List<Episode> =
+    suspend fun episodes(
+        meta: AnimeMetadata,
+        fallbackSeason: Int? = null,
+    ): List<Episode> =
         coroutineScope {
             val plugin =
                 registry.byName(meta.source)
@@ -155,7 +158,11 @@ class AnimeRepository(
                         emptyList()
                     }
                 } ?: emptyList()
-            normalizeEpisodes(batches, meta.source, TextUtils.seasonNumber(meta.title))
+            normalizeEpisodes(
+                batches,
+                meta.source,
+                fallbackSeason ?: TextUtils.seasonNumber(meta.title),
+            )
         }
 
     suspend fun episodes(
@@ -163,9 +170,11 @@ class AnimeRepository(
         animeTitle: String,
         animeUrl: String,
         params: Map<String, String> = emptyMap(),
+        fallbackSeason: Int? = null,
     ): List<Episode> =
         episodes(
             AnimeMetadata(title = animeTitle, url = animeUrl, source = source, params = params),
+            fallbackSeason,
         )
 
     suspend fun playerSources(

@@ -42,22 +42,35 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
         val url: String,
     )
 
-    override fun searchAnime(query: String): List<AnimeMetadata> {
-        val results = mutableListOf<AnimeMetadata>()
+    override fun searchAnime(query: String): List<AnimeMetadata> =
         try {
             val url = "$baseUrl/search/${PluginKit.urlEncode(query)}"
             val html = Http.getText(url, headers = headers)
-            val soup = Jsoup.parse(html)
-            for (article in soup.select("article.bs")) {
-                val a = article.selectFirst("a[href*='/anime/']") ?: continue
-                val title = a.attr("title").ifEmpty { a.text().trim() }
-                val link = a.attr("href")
-                if (title.isNotEmpty() && link.isNotEmpty()) {
-                    results.add(AnimeMetadata(title = title, url = link, source = name))
-                }
-            }
+            parseSearchResults(html)
         } catch (_: Exception) {
             // Network/parse failure yields an empty list.
+            emptyList()
+        }
+
+    /**
+     * Extracts only the search-results box. When the site has no direct match it
+     * renders "Popular Hoje"/"Lançamentos" boxes full of `article.bs` cards too;
+     * those are unrelated anime (One Piece, Naruto...) and must be ignored.
+     */
+    internal fun parseSearchResults(html: String): List<AnimeMetadata> {
+        val results = mutableListOf<AnimeMetadata>()
+        val soup = Jsoup.parse(html)
+        val searchBox =
+            soup.select("div.bixbox").firstOrNull { box ->
+                box.selectFirst("div.releases h1") != null
+            } ?: return emptyList()
+        for (article in searchBox.select("article.bs")) {
+            val a = article.selectFirst("a[href*='/anime/']") ?: continue
+            val title = a.attr("title").ifEmpty { a.text().trim() }
+            val link = a.attr("href")
+            if (title.isNotEmpty() && link.isNotEmpty()) {
+                results.add(AnimeMetadata(title = title, url = link, source = name))
+            }
         }
         return results
     }
