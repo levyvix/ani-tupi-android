@@ -186,6 +186,9 @@ class AuthRepository(
     private fun findBackupUri(): android.net.Uri? = findBackupUris().firstOrNull()
 
     private fun writeBackup(token: AniListToken) {
+        // Sessão restaurada de um arquivo externo (SAF): o arquivo original já é o backup,
+        // então não criamos cópias extras em Downloads a cada atualização de perfil.
+        if (prefs.getBoolean(EXT_BACKUP_ACTIVE, false)) return
         try {
             val payload = Http.json.encodeToString(AniListToken.serializer(), token).toByteArray()
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -245,6 +248,17 @@ class AuthRepository(
 
     private fun deleteBackup() {
         try {
+            val externalUri = prefs.getString(EXT_BACKUP_URI, null)
+            if (prefs.getBoolean(EXT_BACKUP_ACTIVE, false) && externalUri != null) {
+                runCatching {
+                    appContext.contentResolver.delete(android.net.Uri.parse(externalUri), null, null)
+                }
+            }
+            prefs
+                .edit()
+                .remove(EXT_BACKUP_ACTIVE)
+                .remove(EXT_BACKUP_URI)
+                .apply()
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 findBackupUris().forEach { uri ->
                     appContext.contentResolver.delete(uri, null, null)
@@ -264,7 +278,15 @@ class AuthRepository(
             BACKUP_FOLDER,
         )
 
-    fun saveToken(token: AniListToken) = save(token)
+    fun saveToken(token: AniListToken) {
+        // Novo login (ou troca de conta) volta a manter o backup automático em Downloads.
+        prefs
+            .edit()
+            .remove(EXT_BACKUP_ACTIVE)
+            .remove(EXT_BACKUP_URI)
+            .apply()
+        save(token)
+    }
 
     fun updateProfile(
         userId: Int,
@@ -295,9 +317,19 @@ class AuthRepository(
                 null
             } ?: return false
         if (token.accessToken.isBlank()) return false
-        // Tenta remover o arquivo antigo (de dono anterior) para não deixar cópias
-        // órfãs com token em Downloads; se o provedor não permitir, segue normalmente.
-        runCatching { appContext.contentResolver.delete(uri, null, null) }
+        // Mantém o arquivo escolhido como backup desta sessão (sem gerar cópias novas)
+        // e tenta persistir a permissão de leitura para conseguirmos apagá-lo no logout.
+        runCatching {
+            appContext.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        prefs
+            .edit()
+            .putBoolean(EXT_BACKUP_ACTIVE, true)
+            .putString(EXT_BACKUP_URI, uri.toString())
+            .apply()
         save(token)
         return true
     }
@@ -305,6 +337,8 @@ class AuthRepository(
     companion object {
         const val BACKUP_FOLDER = "ani-tupi"
         const val BACKUP_FILE_NAME = "ani-tupi-anilist-account.json"
+        private const val EXT_BACKUP_ACTIVE = "anilist_external_backup_active"
+        private const val EXT_BACKUP_URI = "anilist_external_backup_uri"
     }
 }
 
