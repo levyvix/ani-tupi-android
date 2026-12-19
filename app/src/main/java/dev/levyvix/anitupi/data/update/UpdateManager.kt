@@ -2,6 +2,7 @@ package dev.levyvix.anitupi.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -234,6 +235,12 @@ class UpdateManager(
      */
     fun install(file: File): Boolean =
         try {
+            val apkError = downloadedApkError(file)
+            if (apkError != null) {
+                pendingInstallPath = null
+                _state.value = UpdateState.Failed(apkError)
+                return false
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                 pendingInstallPath = file.absolutePath
                 val intent =
@@ -259,6 +266,56 @@ class UpdateManager(
                     "Não foi possível abrir o instalador: ${e.message.orEmpty().ifBlank { "erro desconhecido" }}",
                 )
             false
+        }
+
+    /**
+     * Checks the downloaded APK before handing it to the system installer. Android refuses
+     * updates with a different signing key (typically a local debug build), so explain that
+     * instead of letting the installer fail with a generic error.
+     */
+    private fun downloadedApkError(file: File): String? {
+        val pm = context.packageManager
+        val flags =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+        val archive =
+            pm.getPackageArchiveInfo(file.absolutePath, flags)
+                ?: return "O APK baixado está corrompido ou incompleto. Tente baixar novamente."
+        if (archive.packageName != context.packageName) {
+            return "O APK baixado não corresponde ao ani-tupi."
+        }
+        val installed =
+            try {
+                pm.getPackageInfo(context.packageName, flags)
+            } catch (_: Exception) {
+                return null
+            }
+        if (archive.longVersionCode < installed.longVersionCode) {
+            return "O APK baixado tem uma versão anterior à instalada e não pode ser instalado por cima."
+        }
+        val archiveSigner = signerCertificate(archive)
+        val installedSigner = signerCertificate(installed)
+        if (archiveSigner != null && installedSigner != null && !archiveSigner.contentEquals(installedSigner)) {
+            return "Este APK foi assinado com uma chave diferente da versão instalada " +
+                "(provavelmente uma build local de debug). Desinstale o app uma vez e instale esta " +
+                "release; depois as próximas atualizações instalam por cima."
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signerCertificate(info: android.content.pm.PackageInfo): ByteArray? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo
+                ?.apkContentsSigners
+                ?.firstOrNull()
+                ?.toByteArray()
+        } else {
+            info.signatures?.firstOrNull()?.toByteArray()
         }
 
     /**
