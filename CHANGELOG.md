@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/levyvix/ani-tupi-android/compare/v0.3.0...v0.3.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* Novos episódios só com atrasados (regras do CLI) e navegação das abas pelo avatar ([#9](https://github.com/levyvix/ani-tupi-android/issues/9)) ([8b26219](https://github.com/levyvix/ani-tupi-android/commit/8b26219bed7b9fb72c691dbc0c9375e4ab0826c2))
+
 ## [0.3.0](https://github.com/levyvix/ani-tupi-android/compare/v0.2.0...v0.3.0) (2026-12-19)
 
 
