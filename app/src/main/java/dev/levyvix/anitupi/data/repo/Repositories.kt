@@ -295,6 +295,9 @@ class AuthRepository(
                 null
             } ?: return false
         if (token.accessToken.isBlank()) return false
+        // Tenta remover o arquivo antigo (de dono anterior) para não deixar cópias
+        // órfãs com token em Downloads; se o provedor não permitir, segue normalmente.
+        runCatching { appContext.contentResolver.delete(uri, null, null) }
         save(token)
         return true
     }
