@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/levyvix/ani-tupi-android/compare/v0.5.0...v0.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* ajusta continuar assistindo, card e títulos em inglês ([#22](https://github.com/levyvix/ani-tupi-android/issues/22)) ([198fa10](https://github.com/levyvix/ani-tupi-android/commit/198fa102d7a996468ded5ca6c6a1982be777eb85))
+* centraliza botão de play no modo retrato ([#24](https://github.com/levyvix/ani-tupi-android/issues/24)) ([be98fd5](https://github.com/levyvix/ani-tupi-android/commit/be98fd516e714d67dd4f012c04c92e1d78ac0027))
+
 ## [0.5.0](https://github.com/levyvix/ani-tupi-android/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
