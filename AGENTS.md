@@ -24,9 +24,9 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
   3. Peça a opinião/aprovação dele. **Só abra a pull request se o usuário aprovar.**
 - Depois da aprovação: nunca commitar direto em `main`; criar branch descritiva, abrir PR,
   aguardar o workflow **CI** (ktlintCheck + testes + assembleDebug) passar e então fazer
-  merge da PR.
-- O merge em `main` dispara o workflow **Release APK**; as notas da release listam as
-  PRs mescladas desde a release anterior (via `scripts/release_notes.py`).
+  **squash merge** da PR (commits de merge duplicam as notas do `release-please`).
+- O merge em `main` atualiza a PR de release do `release-please`; ao mesclá-la, o workflow
+  **Release** publica a tag/notas e anexa o APK assinado.
 - Não fazer merge de PR sem a aprovação explícita do usuário sobre a mudança já vista no
   emulador.
 
