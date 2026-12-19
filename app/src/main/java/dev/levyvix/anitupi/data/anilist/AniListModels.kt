@@ -104,7 +104,24 @@ data class AlMedia(
     val mediaListEntry: AlListEntry? = null,
     val relations: AlRelations? = null,
 ) {
-    val displayTitle: String get() = (title?.romaji ?: title?.english ?: title?.native).orEmpty()
+    /** Title shown in the UI: English when available, then romaji/native fallbacks. */
+    val displayTitle: String
+        get() =
+            title?.english?.takeIf { it.isNotBlank() }
+                ?: title?.romaji?.takeIf { it.isNotBlank() }
+                ?: title?.native?.takeIf { it.isNotBlank() }
+                ?: title?.userPreferred?.takeIf { it.isNotBlank() }
+                ?: ""
+
+    /** Titles used for search and source matching; romaji comes first. */
+    val searchTitles: List<String>
+        get() =
+            listOfNotNull(title?.romaji, title?.english, title?.native, title?.userPreferred)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+
+    val searchTitle: String get() = searchTitles.firstOrNull().orEmpty()
     val cover: String? get() = coverImage?.best
     val totalEpisodes: Int get() = episodes ?: nextAiringEpisode?.episode?.minus(1) ?: 0
 }

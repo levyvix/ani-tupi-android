@@ -521,16 +521,16 @@ private fun HeroHeader(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            val mainTitle = media?.displayTitle?.takeIf { it.isNotBlank() } ?: title
             Text(
-                media?.displayTitle?.takeIf { it.isNotBlank() } ?: title,
+                mainTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color(0xFFF5F5F5),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             val alt =
-                media?.title?.english?.takeIf { it.isNotBlank() && it != media?.title?.romaji }
-                    ?: media?.title?.native?.takeIf { it.isNotBlank() }
+                media?.title?.native?.takeIf { it.isNotBlank() && it != mainTitle }
             if (alt != null) {
                 Spacer(Modifier.height(3.dp))
                 Text(

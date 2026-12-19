@@ -94,6 +94,12 @@ class DetailViewModel(
             val resolvedTitle =
                 media?.displayTitle?.takeIf { it.isNotBlank() }
                     ?: initialTitle.orEmpty()
+            container.history.updateTitle(
+                anilistId = media?.id,
+                source = initialSource,
+                animeUrl = initialUrl,
+                title = resolvedTitle,
+            )
             val explicit =
                 if (initialSource != null && initialUrl != null) {
                     AnimeSource(initialUrl, initialSource)
@@ -134,8 +140,8 @@ class DetailViewModel(
                 .search(cleaned)
                 .getOrNull()
                 .orEmpty()
-        val best = results.maxByOrNull { SearchRanking.rank(cleaned, it.displayTitle) }
-        if (best != null && SearchRanking.rank(cleaned, best.displayTitle) >= 60) return best
+        val best = results.maxByOrNull { mediaSearchRank(cleaned, it) }
+        if (best != null && mediaSearchRank(cleaned, best) >= 60) return best
         // AniList search is fuzzy and usually still returns the right show first
         // (e.g. "Frieren e a Jornada para o Além" -> "Sousou no Frieren").
         val queryWords =
@@ -146,14 +152,18 @@ class DetailViewModel(
                 .toSet()
         return results.firstOrNull { candidate ->
             val titleWords =
-                TextUtils
-                    .normalizeQuery(candidate.displayTitle)
-                    .split(" ")
+                candidate.searchTitles
+                    .flatMap { TextUtils.normalizeQuery(it).split(" ") }
                     .filter { it.length >= 4 }
                     .toSet()
             (queryWords intersect titleWords).isNotEmpty()
         }
     }
+
+    private fun mediaSearchRank(
+        query: String,
+        media: AlMedia,
+    ): Int = media.searchTitles.maxOfOrNull { SearchRanking.rank(query, it) } ?: 0
 
     private suspend fun discoverSources(
         media: AlMedia?,
@@ -161,12 +171,12 @@ class DetailViewModel(
         initial: List<AnimeSource>,
         context: SourceMatchContext,
     ) {
-        val primary = title.ifBlank { media?.displayTitle.orEmpty() }.trim()
+        val primary =
+            media?.searchTitle?.takeIf { it.isNotBlank() }
+                ?: title.ifBlank { media?.displayTitle.orEmpty() }.trim()
         val secondary =
             buildList {
-                media?.title?.romaji?.let { if (it.isNotBlank()) add(it) }
-                media?.title?.english?.let { if (it.isNotBlank()) add(it) }
-                media?.title?.native?.let { if (it.isNotBlank()) add(it) }
+                media?.searchTitles?.forEach { if (it != primary) add(it) }
             }.distinct().filter { it != primary }
         if (primary.isBlank() && secondary.isEmpty()) {
             _state.value = _state.value.copy(sourcesDone = true)
@@ -207,8 +217,8 @@ class DetailViewModel(
             }
         }
 
-        // The anime's own title (romaji/display title) is authoritative: its results
-        // arrive first and pick the right season. Alternate titles only fill gaps.
+        // The romaji title is authoritative for source search: its results arrive
+        // first and pick the right season. Alternate titles only fill gaps.
         if (primary.isNotBlank()) runQuery(primary)
         val enabledCount = container.plugins.enabled().size
         if (secondary.isNotEmpty() && (merged.isEmpty() || seenPlugins.size < enabledCount)) {
@@ -240,7 +250,11 @@ class DetailViewModel(
             return
         }
         if (!loadingEpisodeSources.add(source.source)) return
-        val animeTitle = _state.value.title
+        val animeTitle =
+            _state.value.media
+                ?.searchTitle
+                ?.takeIf { it.isNotBlank() }
+                ?: _state.value.title
         viewModelScope.launch {
             try {
                 val episodes =
@@ -533,7 +547,7 @@ class DetailViewModel(
             media: AlMedia?,
             title: String,
         ): SourceMatchContext {
-            val primary = title.trim()
+            val primary = media?.searchTitle?.takeIf { it.isNotBlank() } ?: title.trim()
             val rawTitles =
                 buildList {
                     if (primary.isNotEmpty()) add(primary)

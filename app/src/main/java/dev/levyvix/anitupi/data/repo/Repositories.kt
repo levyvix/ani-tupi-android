@@ -127,6 +127,31 @@ class HistoryRepository(
     }
 
     @Synchronized
+    fun updateTitle(
+        anilistId: Int?,
+        source: String?,
+        animeUrl: String?,
+        title: String,
+    ) {
+        val normalizedTitle = title.trim()
+        if (normalizedTitle.isEmpty()) return
+        var changed = false
+        val next =
+            state.value.map { entry ->
+                val matches =
+                    (anilistId != null && entry.anilistId == anilistId) ||
+                        (source != null && animeUrl != null && entry.source == source && entry.animeUrl == animeUrl)
+                if (matches && entry.animeTitle != normalizedTitle) {
+                    changed = true
+                    entry.copy(animeTitle = normalizedTitle)
+                } else {
+                    entry
+                }
+            }
+        if (changed) save(next)
+    }
+
+    @Synchronized
     fun remove(entry: HistoryEntry) = save(state.value.filterNot { it.key == entry.key })
 
     @Synchronized

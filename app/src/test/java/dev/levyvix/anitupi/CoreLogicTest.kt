@@ -95,6 +95,29 @@ class CoreLogicTest {
     }
 
     @Test
+    fun displaysEnglishTitleAndKeepsRomajiForSearch() {
+        val title =
+            AlTitle(
+                romaji = "Kusuriya no Hitorigoto 3rd Season",
+                english = "The Apothecary Diaries Season 3",
+                native = "薬屋のひとりごと 第3期",
+                userPreferred = "Kusuriya no Hitorigoto 3rd Season",
+            )
+        val media = AlMedia(id = 195516, title = title)
+        assertEquals("The Apothecary Diaries Season 3", media.displayTitle)
+        assertEquals("Kusuriya no Hitorigoto 3rd Season", media.searchTitle)
+        assertTrue(media.searchTitles.contains("The Apothecary Diaries Season 3"))
+        assertEquals("Kusuriya no Hitorigoto", AlMedia(id = 1, title = AlTitle(romaji = "Kusuriya no Hitorigoto")).displayTitle)
+
+        val context = DetailViewModel.buildSourceContext(media, media.displayTitle)
+        assertEquals(3, context.desiredSeason)
+        assertEquals(
+            2,
+            DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context),
+        )
+    }
+
+    @Test
     fun normalizesEpisodeBatchesAndDeduplicates() {
         val batches =
             listOf(

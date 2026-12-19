@@ -127,7 +127,7 @@ class AiringWorker(
                 for (source in hit.sources) {
                     val meta =
                         AnimeMetadata(
-                            title = media.displayTitle,
+                            title = media.searchTitle.ifBlank { media.displayTitle },
                             url = source.url,
                             source = source.source,
                             params = source.params,

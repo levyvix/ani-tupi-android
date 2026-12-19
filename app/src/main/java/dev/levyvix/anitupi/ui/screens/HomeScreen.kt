@@ -74,9 +74,26 @@ fun HomeScreen(
         remember(lists) {
             HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
         }
+    val anilistTitles =
+        remember(lists) {
+            lists.values
+                .flatten()
+                .mapNotNull { it.media }
+                .associate { it.id to it.displayTitle }
+        }
     val continueEntries =
-        remember(history) {
-            history.filterNot { PlaybackProgress.isCompleted(it) }.take(12)
+        remember(history, anilistTitles) {
+            history
+                .filterNot { PlaybackProgress.isCompleted(it) }
+                .take(12)
+                .map { entry ->
+                    val title = entry.anilistId?.let(anilistTitles::get)
+                    if (!title.isNullOrBlank() && title != entry.animeTitle) {
+                        entry.copy(animeTitle = title)
+                    } else {
+                        entry
+                    }
+                }
         }
 
     LazyColumn(
@@ -432,12 +449,6 @@ private fun ContinueCard(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    entry.source,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textTertiary,
                 )
                 Spacer(Modifier.height(8.dp))
                 Box(
