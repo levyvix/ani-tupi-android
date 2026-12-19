@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="220" fill="#F2EDE4"/>
+  <!-- rays -->
+  <g stroke-linecap="round" stroke-width="46">
+    <line x1="512" y1="172" x2="512" y2="92" stroke="#FFB454"/>
+    <line x1="752" y1="272" x2="808" y2="216" stroke="#141414"/>
+    <line x1="852" y1="512" x2="932" y2="512" stroke="#FFB454"/>
+    <line x1="752" y1="752" x2="808" y2="808" stroke="#141414"/>
+    <line x1="512" y1="852" x2="512" y2="932" stroke="#FFB454"/>
+    <line x1="272" y1="752" x2="216" y2="808" stroke="#141414"/>
+    <line x1="172" y1="512" x2="92" y2="512" stroke="#FFB454"/>
+    <line x1="272" y1="272" x2="216" y2="216" stroke="#141414"/>
+  </g>
+  <!-- center -->
+  <circle cx="512" cy="512" r="248" fill="#141414"/>
+  <circle cx="512" cy="512" r="208" fill="none" stroke="#3A3A3A" stroke-width="14"/>
+  <path d="M446 400 L446 624 L668 512 Z" fill="#FFB454"/>
+  <!-- small diamonds between rays -->
+  <g fill="#FFB454">
+    <path d="M652 184 L674 206 L652 228 L630 206 Z"/>
+    <path d="M840 340 L862 362 L840 384 L818 362 Z"/>
+    <path d="M840 684 L862 706 L840 728 L818 706 Z"/>
+    <path d="M372 184 L394 206 L372 228 L350 206 Z"/>
+    <path d="M184 340 L206 362 L184 384 L162 362 Z"/>
+    <path d="M184 684 L206 706 L184 728 L162 706 Z"/>
+  </g>
+</svg>

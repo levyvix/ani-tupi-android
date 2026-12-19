@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="220" fill="#0D0D0D"/>
+  <!-- eye outline -->
+  <path d="M120 512 Q512 172 904 512 Q512 852 120 512 Z" fill="#171717" stroke="#F2EDE4" stroke-width="40" stroke-linejoin="round"/>
+  <!-- lashes -->
+  <path d="M220 330 L150 250" stroke="#F2EDE4" stroke-width="34" stroke-linecap="round"/>
+  <path d="M804 330 L874 250" stroke="#F2EDE4" stroke-width="34" stroke-linecap="round"/>
+  <!-- iris -->
+  <circle cx="512" cy="512" r="196" fill="#FFB454"/>
+  <circle cx="512" cy="512" r="150" fill="#F7943A"/>
+  <!-- play pupil -->
+  <path d="M460 410 L460 614 L654 512 Z" fill="#0D0D0D"/>
+  <!-- sparkle -->
+  <circle cx="584" cy="418" r="30" fill="#F2EDE4"/>
+</svg>

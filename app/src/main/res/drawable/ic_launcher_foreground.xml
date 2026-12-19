@@ -4,14 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#0E0E0E"
-        android:pathData="M0,0h108v108h-108z" />
-    <path
-        android:fillColor="#F2F2F2"
-        android:pathData="M42,34 L42,74 L74,54 Z" />
-    <path
-        android:strokeColor="#F2F2F2"
-        android:strokeWidth="4"
-        android:pathData="M27,30 L27,78 M81,30 L81,78" />
+    <group
+        android:pivotX="512"
+        android:pivotY="529"
+        android:scaleX="0.078"
+        android:scaleY="0.078"
+        android:translateX="-458"
+        android:translateY="-475">
+        <!-- base stones -->
+        <path android:fillColor="#8E1F18" android:pathData="M222,802h138v36h-138z" />
+        <path android:fillColor="#8E1F18" android:pathData="M664,802h138v36h-138z" />
+        <!-- pillars -->
+        <path android:fillColor="#E23B2E" android:pathData="M246,306h90v520h-90z" />
+        <path android:fillColor="#E23B2E" android:pathData="M688,306h90v520h-90z" />
+        <path android:fillColor="#B5281F" android:pathData="M306,306h30v520h-30z" />
+        <path android:fillColor="#B5281F" android:pathData="M748,306h30v520h-30z" />
+        <!-- lower beam -->
+        <path android:fillColor="#E23B2E" android:pathData="M180,392h664v46h-664z" />
+        <path android:fillColor="#B5281F" android:pathData="M180,422h664v16h-664z" />
+        <!-- curved top lintel -->
+        <path android:fillColor="#E23B2E" android:pathData="M124,286 Q512,220 900,286 L884,342 Q512,282 140,342 Z" />
+        <path android:fillColor="#B5281F" android:pathData="M140,326 Q512,268 884,326 L884,342 Q512,282 140,342 Z" />
+        <!-- center tablet -->
+        <path android:fillColor="#0A0A0A" android:pathData="M462,330h100v62h-100z" />
+        <path android:fillColor="#E23B2E" android:pathData="M482,348h60v10h-60z" />
+        <path android:fillColor="#E23B2E" android:pathData="M482,366h60v10h-60z" />
+    </group>
 </vector>

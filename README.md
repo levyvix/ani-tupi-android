@@ -1,5 +1,7 @@
 # ani-tupi para Android
 
+<img src="docs/icon.png" alt="Ícone do ani-tupi" width="110" align="right">
+
 App Android nativo (Kotlin + Jetpack Compose + Material 3) do [ani-tupi](https://github.com/levyvix/ani-tupi):
 busca em todas as fontes, episódios, player HLS, downloads offline, monitor de lançamentos e integração com o AniList — sem precisar abrir o laptop.
 
