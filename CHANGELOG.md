@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/levyvix/ani-tupi-android/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### Features
+
+* marca assistido aos 70% e salva posição do episódio ([#20](https://github.com/levyvix/ani-tupi-android/issues/20)) ([7db2601](https://github.com/levyvix/ani-tupi-android/commit/7db26011be4f801a528a3df27ebe523fba0406a0))
+
 ## [0.4.0](https://github.com/levyvix/ani-tupi-android/compare/v0.3.2...v0.4.0) (2026-12-19)
 
 
