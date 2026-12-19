@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ani-tupi</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_notification_title">Baixando episódios</string>
+    <string name="download_progress">%1$d%% concluído</string>
+    <string name="airing_channel_name">Novos episódios</string>
+    <string name="airing_notification_title">Novos episódios baixados</string>
+    <string name="airing_notification_text">%1$d episódio(s) em lançamento adicionado(s) aos downloads</string>
+</resources>

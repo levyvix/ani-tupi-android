@@ -1,0 +1,95 @@
+# ani-tupi para Android
+
+App Android nativo (Kotlin + Jetpack Compose + Material 3) do [ani-tupi](https://github.com/levyvix/ani-tupi):
+busca em todas as fontes, episódios, player HLS, downloads offline, monitor de lançamentos e integração com o AniList — sem precisar abrir o laptop.
+
+## Funcionalidades
+
+- **Início** — animes em alta, temporada atual e em lançamento (AniList), além de "Continuar assistindo" com o histórico local.
+- **Busca** — consulta as 11 fontes em paralelo (com orçamento de tempo por fonte) e o catálogo do AniList; resultados agrupados por título normalizado com chips por fonte.
+- **Detalhes** — banner, capa, título (romaji/inglês), nota, episódios, duração, fãs, gêneros, sinopse, relacionados, seletor de fontes (uma entrada por plugin) e lista de episódios.
+- **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, atualização automática de histórico e progresso no AniList.
+- **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, edição de status, progresso e nota, remoção de entradas.
+- **Downloads offline** — fila com progresso, pausa/retomada, remoção, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`).
+- **Monitor de lançamentos (airing download)** — verifica a lista "Assistindo" do AniList, detecta episódios já exibidos e não assistidos, escolhe automaticamente uma fonte compatível (ou usa a fonte marcada em "Monitorar"), baixa via WorkManager em intervalo configurável (15/30/60 min) e notifica.
+- **Ajustes** — tema escuro/claro/sistema, ativar/desativar fontes, downloads em paralelo, conta AniList, limpeza do histórico.
+
+### Plugins portados (1:1 do ani-tupi)
+
+`dattebayo`, `anitube`, `otakulogia`, `sushianimes`, `animesdigital`, `animefire`, `animesonlineio`, `goyabu`, `anroll`, `animesonlinecc`, `anibunker`.
+
+Limitações conhecidas do port:
+- Caminhos que dependiam de Selenium/browser (ex.: player AniDrive do AnRoll, fallback de browser do AnimesDigital) não existem no app; nesses casos o plugin retorna erro ou tenta as alternativas HTTP.
+- Busca do AnimesDigital usa similaridade Levenshtein local no lugar de `thefuzz`.
+- Mangá/leitor PDF ainda não foi portado (próxima etapa).
+
+## Stack
+
+- Kotlin 2.4 · Jetpack Compose (BOM 2026.11) · Material 3 · Navigation Compose
+- OkHttp 5 · kotlinx.serialization · Jsoup · Coil 3
+- Media3 1.11 (ExoPlayer, HLS, download offline)
+- WorkManager (monitor de lançamentos) · DataStore/SharedPreferences + JSON
+
+## Estrutura
+
+```
+app/src/main/java/dev/levyvix/anitupi/
+  MainActivity.kt          # navegação, tema, barra inferior
+  AppContainer.kt          # injeção manual de dependências
+  airing/AiringWorker.kt   # monitor de lançamentos + scheduler
+  download/                # Media3 DownloadManager, DownloadService, downloader com headers
+  data/anilist/            # cliente GraphQL e modelos do AniList
+  data/plugins/            # contrato ScraperPlugin, PluginKit, BloggerResolver e 11 plugins
+  data/repo/               # repositórios locais (histórico, ajustes, auth, airing, downloads)
+  playback/                # sessão de reprodução entre detalhe e player
+  ui/                      # ViewModels, telas Compose e tema
+app/src/test/              # testes unitários da lógica pura
+scripts/                   # setup do ambiente e emulador
+```
+
+## Ambiente de desenvolvimento
+
+O ambiente já foi preparado nesta máquina:
+
+- JDK 17 (Temurin): `~/.local/share/jdk/jdk-17.0.21.1+2`
+- Android SDK: `~/Android/Sdk` (platform 37.1, build-tools 37, platform-tools)
+- Emulador: AVD `AniTupi` (Android 16 / API 36, Google APIs, x86_64)
+
+Para reabrir o emulador e o app:
+
+```bash
+./scripts/run-emulator.sh          # inicia o AVD e espera o boot
+./scripts/build-install.sh         # compila o APK debug, instala e abre o app
+```
+
+Se o ambiente for recriado do zero, `./scripts/setup-env.sh` baixa JDK, SDK, emulador e a imagem do sistema em `~/Android/Sdk`.
+
+## Build e testes
+
+```bash
+export JAVA_HOME=$HOME/.local/share/jdk/jdk-17.0.21.1+2
+export ANDROID_HOME=$HOME/Android/Sdk
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+APK: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Login AniList
+
+O login usa o client público `38122` do ani-tupi via implicit grant (`response_type=token`).
+O WebView interno captura o `access_token` do redirecionamento da página de pin; também é possível colar um token ou URL manualmente em **Biblioteca → Já tenho um token**. O token fica salvo apenas nas preferências locais do app.
+
+## Licença
+
+GPL-3.0, em linha com o projeto ani-tupi original.
+
+## Capturas
+
+| Início | Detalhes | Player |
+| --- | --- | --- |
+| ![Início](docs/screenshots/inicio.png) | ![Detalhes](docs/screenshots/detalhe.png) | ![Player](docs/screenshots/player.png) |
+
+| Biblioteca AniList | Lançamentos | Downloads |
+| --- | --- | --- |
+| ![Biblioteca](docs/screenshots/biblioteca.png) | ![Lançamentos](docs/screenshots/lancamentos.png) | ![Downloads](docs/screenshots/downloads.png) |

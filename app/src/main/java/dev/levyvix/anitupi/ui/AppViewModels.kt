@@ -1,0 +1,373 @@
+package dev.levyvix.anitupi.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.levyvix.anitupi.AppContainer
+import dev.levyvix.anitupi.airing.AiringScheduler
+import dev.levyvix.anitupi.data.anilist.AlListEntry
+import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.model.AiringBinding
+import dev.levyvix.anitupi.data.model.AniListToken
+import dev.levyvix.anitupi.data.model.AppSettings
+import dev.levyvix.anitupi.data.model.DownloadedEpisode
+import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.data.model.SearchHit
+import dev.levyvix.anitupi.data.plugins.ScraperPlugin
+import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.download.DownloadMeta
+import dev.levyvix.anitupi.download.Downloads
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class HomeViewModel(private val container: AppContainer) : ViewModel() {
+    data class State(
+        val loading: Boolean = true,
+        val refreshing: Boolean = false,
+        val error: String? = null,
+        val trending: List<AlMedia> = emptyList(),
+        val seasonal: List<AlMedia> = emptyList(),
+        val airing: List<AlMedia> = emptyList(),
+        val randomPick: AlMedia? = null,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    val history: StateFlow<List<HistoryEntry>> = container.history.state
+    val token: StateFlow<AniListToken?> = container.auth.state
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        if (_state.value.refreshing) return
+        _state.value = _state.value.copy(refreshing = true, error = null)
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    Triple(
+                        container.anilist.trending(),
+                        container.anilist.popularThisSeason(),
+                        container.anilist.airingNow(),
+                    )
+                }
+                _state.value = _state.value.copy(
+                    loading = false,
+                    refreshing = false,
+                    trending = result.first,
+                    seasonal = result.second,
+                    airing = result.third,
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = e.message ?: "Não foi possível falar com o AniList",
+                )
+            }
+            if (container.anilistRepo.isLoggedIn) container.anilistRepo.refresh()
+        }
+    }
+
+    fun surpriseMe(): AlMedia? {
+        val pool = (_state.value.trending + _state.value.seasonal).distinctBy { it.id }
+        if (pool.isEmpty()) return null
+        val pick = pool.random()
+        _state.value = _state.value.copy(randomPick = pick)
+        return pick
+    }
+
+    fun clearRandomPick() {
+        _state.value = _state.value.copy(randomPick = null)
+    }
+}
+
+class SearchViewModel(private val container: AppContainer) : ViewModel() {
+    val pluginNames: Map<String, String> = container.plugins.all.associate { it.name to it.displayName }
+
+    data class State(
+        val query: String = "",
+        val loading: Boolean = false,
+        val searched: Boolean = false,
+        val pluginResults: List<SearchHit> = emptyList(),
+        val anilistResults: List<AlMedia> = emptyList(),
+        val error: String? = null,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    fun onQueryChange(value: String) {
+        _state.value = _state.value.copy(query = value)
+        if (value.isBlank()) {
+            _state.value = State()
+        }
+    }
+
+    fun search() {
+        val query = _state.value.query.trim()
+        if (query.isEmpty()) return
+        _state.value = _state.value.copy(loading = true, searched = true, error = null)
+        viewModelScope.launch {
+            val anilistResult = withContext(Dispatchers.IO) { container.anilistRepo.search(query) }
+            val pluginResults = container.anime.search(query)
+            _state.value = _state.value.copy(
+                loading = false,
+                pluginResults = pluginResults,
+                anilistResults = anilistResult.getOrDefault(emptyList()),
+                error = anilistResult.exceptionOrNull()?.message,
+            )
+        }
+    }
+}
+
+class LibraryViewModel(private val container: AppContainer) : ViewModel() {
+    val viewer = container.anilistRepo.viewer
+    val lists = container.anilistRepo.lists
+    val loading = container.anilistRepo.loading
+    val error = container.anilistRepo.error
+    val token = container.auth.state
+
+    private val _selected = MutableStateFlow(AlStatus.CURRENT)
+    val selected: StateFlow<AlStatus> = _selected.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
+    private val _loggingIn = MutableStateFlow(false)
+    val loggingIn: StateFlow<Boolean> = _loggingIn.asStateFlow()
+
+    fun login(rawToken: String) {
+        if (_loggingIn.value) return
+        _loggingIn.value = true
+        _loginError.value = null
+        viewModelScope.launch {
+            val result = container.anilistRepo.login(rawToken)
+            _loggingIn.value = false
+            result.onFailure { _loginError.value = it.message ?: "Não foi possível entrar" }
+        }
+    }
+
+    fun clearLoginError() {
+        _loginError.value = null
+    }
+
+    fun select(status: AlStatus) {
+        _selected.value = status
+    }
+
+    fun refresh() {
+        viewModelScope.launch { container.anilistRepo.refresh() }
+    }
+
+    fun updateEntry(entry: AlListEntry, status: AlStatus, progress: Int, score: Double?) {
+        viewModelScope.launch {
+            val result = container.anilistRepo.saveEntry(
+                mediaId = entry.media?.id ?: return@launch,
+                status = status,
+                progress = progress.coerceAtLeast(0),
+                score = score,
+            )
+            _message.value = result.exceptionOrNull()?.message
+                ?: "${entry.media?.displayTitle.orEmpty()} atualizado"
+        }
+    }
+
+    fun removeEntry(entry: AlListEntry) {
+        viewModelScope.launch {
+            val result = container.anilistRepo.deleteEntry(entry.id)
+            _message.value = result.exceptionOrNull()?.message ?: "Removido da lista"
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+}
+
+@UnstableApi
+class DownloadsViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as dev.levyvix.anitupi.AniTupiApp).container
+    val settings: StateFlow<AppSettings> = container.settings.state
+    val downloaded: StateFlow<List<DownloadedEpisode>> = container.downloads.state
+    val bindings: StateFlow<List<AiringBinding>> = container.airing.state
+    val lists = container.anilistRepo.lists
+    val token = container.auth.state
+
+    data class Row(
+        val id: String,
+        val meta: DownloadMeta?,
+        val state: Int,
+        val bytesDownloaded: Long,
+        val contentLength: Long,
+        val uri: String,
+    )
+
+    private val _rows = MutableStateFlow<List<Row>>(emptyList())
+    val rows: StateFlow<List<Row>> = _rows.asStateFlow()
+
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var pollJob: Job? = null
+
+    fun startPolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                refresh()
+                delay(1000)
+            }
+        }
+    }
+
+    fun stopPolling() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            try {
+                val manager = Downloads.manager(getApplication())
+                val list = withContext(Dispatchers.IO) {
+                    val cursor = manager.downloadIndex.getDownloads()
+                    cursor.use { c ->
+                        buildList {
+                            while (c.moveToNext()) add(c.download)
+                        }
+                    }
+                }
+                _paused.value = manager.downloadsPaused
+                _rows.value = list.map { d ->
+                    val meta = runCatching {
+                        Http.json.decodeFromString(DownloadMeta.serializer(), String(d.request.data))
+                    }.getOrNull()
+                    Row(
+                        id = d.request.id,
+                        meta = meta,
+                        state = d.state,
+                        bytesDownloaded = d.bytesDownloaded,
+                        contentLength = d.contentLength,
+                        uri = d.request.uri.toString(),
+                    )
+                }.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
+            } catch (_: Exception) {
+                // ignore transient errors
+            }
+        }
+    }
+
+    fun togglePause() {
+        val manager = Downloads.manager(getApplication())
+        if (manager.downloadsPaused) manager.resumeDownloads() else manager.pauseDownloads()
+        _paused.value = manager.downloadsPaused
+    }
+
+    fun remove(id: String) {
+        Downloads.remove(getApplication(), id)
+    }
+
+    fun clearCompleted() {
+        viewModelScope.launch {
+            val ids = _rows.value.filter { it.state == Download.STATE_COMPLETED }.map { it.id }
+            ids.forEach { Downloads.remove(getApplication(), it) }
+        }
+    }
+
+    fun toggleAutoDownload(enabled: Boolean) {
+        container.settings.update { it.copy(airingAutoDownload = enabled) }
+        val app = getApplication<Application>()
+        if (enabled) {
+            AiringScheduler.schedule(app, container.settings.state.value.airingPollMinutes)
+            AiringScheduler.runNow(app)
+        } else {
+            AiringScheduler.cancel(app)
+        }
+    }
+
+    fun setNotifications(enabled: Boolean) {
+        container.settings.update { it.copy(airingNotifications = enabled) }
+    }
+
+    fun setPollMinutes(minutes: Int) {
+        container.settings.update { it.copy(airingPollMinutes = minutes) }
+        if (container.settings.state.value.airingAutoDownload) {
+            AiringScheduler.schedule(getApplication(), minutes)
+        }
+    }
+
+    fun runAiringNow() {
+        AiringScheduler.runNow(getApplication())
+        _message.value = "Verificando episódios em lançamento…"
+    }
+
+    fun setBindingEnabled(binding: AiringBinding, enabled: Boolean) {
+        container.airing.upsert(binding.copy(enabled = enabled))
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+}
+
+class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as dev.levyvix.anitupi.AniTupiApp).container
+    val settings: StateFlow<AppSettings> = container.settings.state
+    val plugins: List<ScraperPlugin> = container.plugins.all
+    val token = container.auth.state
+    val viewer = container.anilistRepo.viewer
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun setTheme(theme: String) {
+        container.settings.update { it.copy(theme = theme) }
+    }
+
+    fun togglePlugin(name: String, enabled: Boolean) {
+        container.settings.setPluginEnabled(name, enabled, container.plugins.names)
+    }
+
+    fun setMaxParallel(value: Int) {
+        val coerced = value.coerceIn(1, 8)
+        container.settings.update { it.copy(maxParallelDownloads = coerced) }
+        Downloads.manager(getApplication()).setMaxParallelDownloads(coerced)
+    }
+
+    fun logout() {
+        container.anilistRepo.logout()
+        _message.value = "Conta do AniList desconectada"
+    }
+
+    fun refreshProfile() {
+        viewModelScope.launch { container.anilistRepo.refreshProfile() }
+    }
+
+    fun clearHistory() {
+        container.history.clear()
+        _message.value = "Histórico local limpo"
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+}

@@ -1,0 +1,112 @@
+package dev.levyvix.anitupi.data.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AnimeMetadata(
+    val title: String,
+    val url: String,
+    val source: String,
+    val params: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class ScrapedEpisodes(
+    val titles: List<String>,
+    val urls: List<String>,
+    val source: String,
+    val season: Int = 1,
+) {
+    fun isValid(): Boolean =
+        source.isNotBlank() && titles.size == urls.size && urls.all { it.startsWith("http") }
+}
+
+@Serializable
+data class AnimeSource(
+    val url: String,
+    val source: String,
+    val params: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class SearchHit(
+    val title: String,
+    val normalizedTitle: String,
+    val sources: List<AnimeSource>,
+)
+
+@Serializable
+data class Episode(
+    val number: Int,
+    val title: String,
+    val url: String,
+    val source: String,
+    val season: Int = 1,
+)
+
+@Serializable
+data class PlayerSource(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val mimeType: String? = null,
+)
+
+/** One anime's playback context remembered for "continuar assistindo". */
+@Serializable
+data class HistoryEntry(
+    val animeTitle: String,
+    val animeUrl: String,
+    val source: String,
+    val anilistId: Int? = null,
+    val cover: String? = null,
+    val episodeNumber: Int = 1,
+    val episodeTitle: String = "",
+    val episodeUrl: String = "",
+    val totalEpisodes: Int = 0,
+    val updatedAt: Long = 0,
+    val watchedEpisodes: List<Int> = emptyList(),
+) {
+    val key: String get() = "$source|$animeUrl"
+}
+
+@Serializable
+data class AppSettings(
+    val enabledPlugins: List<String>? = null,
+    val theme: String = "dark",
+    val maxParallelDownloads: Int = 3,
+    val airingPollMinutes: Int = 30,
+    val airingNotifications: Boolean = true,
+    val airingAutoDownload: Boolean = false,
+    val incognito: Boolean = false,
+)
+
+@Serializable
+data class AniListToken(
+    val accessToken: String,
+    val userId: Int? = null,
+    val userName: String? = null,
+    val avatar: String? = null,
+)
+
+@Serializable
+data class DownloadedEpisode(
+    val animeTitle: String,
+    val episodeNumber: Int,
+    val source: String,
+    val anilistId: Int? = null,
+    val cover: String? = null,
+    val filePath: String,
+    val createdAt: Long = 0,
+)
+
+@Serializable
+data class AiringBinding(
+    val anilistId: Int,
+    val title: String,
+    val cover: String? = null,
+    val source: String = "",
+    val animeUrl: String = "",
+    val params: Map<String, String> = emptyMap(),
+    val lastDownloadedEpisode: Int = 0,
+    val enabled: Boolean = true,
+)

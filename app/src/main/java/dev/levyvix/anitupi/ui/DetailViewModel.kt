@@ -1,0 +1,363 @@
+package dev.levyvix.anitupi.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.levyvix.anitupi.AniTupiApp
+import dev.levyvix.anitupi.data.anilist.AlListEntry
+import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.model.AiringBinding
+import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AnimeSource
+import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.SearchRanking
+import dev.levyvix.anitupi.data.model.TextUtils
+import dev.levyvix.anitupi.download.DownloadActions
+import dev.levyvix.anitupi.playback.PlaybackRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class DetailViewModel(
+    application: Application,
+    private val anilistId: Int?,
+    private val initialSource: String?,
+    private val initialUrl: String?,
+    private val initialTitle: String?,
+    private val autoPlayEpisode: Int? = null,
+) : AndroidViewModel(application) {
+    private val container = (application as AniTupiApp).container
+
+    data class State(
+        val loading: Boolean = true,
+        val error: String? = null,
+        val media: AlMedia? = null,
+        val title: String = "",
+        val sources: List<AnimeSource> = emptyList(),
+        val selectedSource: AnimeSource? = null,
+        val episodes: List<Episode> = emptyList(),
+        val episodesLoading: Boolean = false,
+        val episodesError: String? = null,
+        val message: String? = null,
+        val downloading: Set<Int> = emptySet(),
+        val loggedIn: Boolean = false,
+        val binding: AiringBinding? = null,
+        val pendingAutoPlay: Int? = null,
+    )
+
+    private val _state = MutableStateFlow(State(title = initialTitle.orEmpty()))
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    val token = container.auth.state
+    val history = container.history.state
+
+    init {
+        load()
+    }
+
+    fun showMessage(text: String) {
+        _state.value = _state.value.copy(message = text)
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true, error = null)
+            try {
+                val media = resolveMedia()
+                val resolvedTitle = media?.displayTitle?.takeIf { it.isNotBlank() }
+                    ?: initialTitle.orEmpty()
+                val sources = resolveSources(media, resolvedTitle)
+                _state.value = _state.value.copy(
+                    loading = false,
+                    media = media,
+                    title = resolvedTitle,
+                    sources = sources,
+                    loggedIn = container.anilistRepo.isLoggedIn,
+                    binding = media?.let { container.airing.find(it.id) },
+                    pendingAutoPlay = autoPlayEpisode,
+                )
+                if (sources.isNotEmpty()) {
+                    selectSource(sources.first())
+                }
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    loading = false,
+                    error = e.message ?: "Erro ao carregar o anime",
+                )
+            }
+        }
+    }
+
+    private suspend fun resolveMedia(): AlMedia? {
+        if (anilistId != null) {
+            val media = container.anilistRepo.media(anilistId)
+            if (media != null) return media
+        }
+        val query = initialTitle?.takeIf { it.isNotBlank() } ?: return null
+        val cleaned = query
+            .replace(Regex("(?i)\\s*[-–|]?\\s*(todos os episódios|dublado|legendado)\\s*$"), "")
+            .trim()
+        val results = container.anilistRepo.search(cleaned).getOrNull().orEmpty()
+        val best = results.maxByOrNull { SearchRanking.rank(cleaned, it.displayTitle) }
+        if (best != null && SearchRanking.rank(cleaned, best.displayTitle) >= 60) return best
+        // AniList search is fuzzy and usually still returns the right show first
+        // (e.g. "Frieren e a Jornada para o Além" -> "Sousou no Frieren").
+        val queryWords = TextUtils.normalizeQuery(cleaned)
+            .split(" ").filter { it.length >= 4 }.toSet()
+        return results.firstOrNull { candidate ->
+            val titleWords = TextUtils.normalizeQuery(candidate.displayTitle)
+                .split(" ").filter { it.length >= 4 }.toSet()
+            (queryWords intersect titleWords).isNotEmpty()
+        }
+    }
+
+    private suspend fun resolveSources(media: AlMedia?, title: String): List<AnimeSource> {
+        val explicit = if (initialSource != null && initialUrl != null) {
+            AnimeSource(initialUrl, initialSource)
+        } else null
+        val queries = buildList {
+            if (title.isNotBlank()) add(title)
+            media?.title?.romaji?.let { if (it != title) add(it) }
+            media?.title?.english?.let { if (it != title) add(it) }
+        }
+        val referenceTitle = title.ifBlank { media?.displayTitle.orEmpty() }
+        val hits = coroutineScope {
+            queries.map { q ->
+                async(Dispatchers.IO) {
+                    try {
+                        container.anime.search(q)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.map { it.await() }.flatten()
+        }.sortedByDescending { SearchRanking.rank(referenceTitle, it.title) }
+        val all = listOfNotNull(explicit) + hits.flatMap { it.sources }
+        // Keep the best-ranked URL per plugin so the source picker has one chip per source.
+        return all.distinctBy { it.source }
+    }
+
+    fun selectSource(source: AnimeSource) {
+        val current = _state.value
+        if (current.selectedSource == source && current.episodes.isNotEmpty()) return
+        _state.value = current.copy(
+            selectedSource = source,
+            episodes = emptyList(),
+            episodesLoading = true,
+            episodesError = null,
+        )
+        viewModelScope.launch {
+            val episodes = try {
+                withContext(Dispatchers.IO) {
+                    container.anime.episodes(
+                        source = source.source,
+                        animeTitle = _state.value.title,
+                        animeUrl = source.url,
+                        params = source.params,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    episodesLoading = false,
+                    episodesError = e.message ?: "Não foi possível carregar os episódios",
+                )
+                return@launch
+            }
+            if (_state.value.selectedSource != source) return@launch
+            _state.value = _state.value.copy(
+                episodesLoading = false,
+                episodes = episodes,
+                episodesError = if (episodes.isEmpty()) "Nenhum episódio encontrado nesta fonte" else null,
+            )
+        }
+    }
+
+    fun reloadEpisodes() {
+        _state.value.selectedSource?.let { source ->
+            _state.value = _state.value.copy(selectedSource = null)
+            selectSource(source)
+        }
+    }
+
+    fun playEpisode(episode: Episode) {
+        val s = _state.value
+        val source = s.selectedSource ?: return
+        val media = s.media
+        val episodes = s.episodes
+        val index = episodes.indexOfFirst { it.url == episode.url && it.source == episode.source }
+        container.playback.play(
+            PlaybackRequest(
+                animeTitle = s.title,
+                animeUrl = source.url,
+                source = source.source,
+                episodes = episodes,
+                startIndex = index.coerceAtLeast(0),
+                anilistId = media?.id,
+                cover = media?.cover,
+                totalEpisodes = media?.totalEpisodes?.takeIf { it > 0 } ?: episodes.size,
+            ),
+        )
+    }
+
+    fun syncAniList(status: AlStatus? = null, progress: Int? = null, score: Double? = null) {
+        val media = _state.value.media ?: return
+        if (!container.anilistRepo.isLoggedIn) {
+            _state.value = _state.value.copy(message = "Entre no AniList para sincronizar")
+            return
+        }
+        viewModelScope.launch {
+            val desiredStatus = status
+                ?: if ((progress ?: 0) > 0) AlStatus.CURRENT else null
+            val desiredProgress = progress
+                ?: if (desiredStatus == AlStatus.COMPLETED) media.totalEpisodes.takeIf { it > 0 } else null
+            val result = container.anilistRepo.saveEntry(
+                mediaId = media.id,
+                status = desiredStatus,
+                progress = desiredProgress,
+                score = score,
+            )
+            result.onSuccess { entry ->
+                val updated = if (entry != null) {
+                    media.copy(mediaListEntry = entry.copy(media = media))
+                } else media
+                _state.value = _state.value.copy(
+                    media = updated,
+                    message = "Sincronizado com o AniList",
+                )
+            }.onFailure { e ->
+                _state.value = _state.value.copy(message = e.message ?: "Falha ao sincronizar")
+            }
+        }
+    }
+
+    fun removeFromAniList() {
+        val entry = _state.value.media?.mediaListEntry ?: return
+        viewModelScope.launch {
+            container.anilistRepo.deleteEntry(entry.id).onSuccess {
+                val media = _state.value.media
+                if (media != null) {
+                    _state.value = _state.value.copy(
+                        media = media.copy(mediaListEntry = null),
+                        message = "Removido da sua lista",
+                    )
+                }
+            }.onFailure { e ->
+                _state.value = _state.value.copy(message = e.message ?: "Falha ao remover")
+            }
+        }
+    }
+
+    fun downloadEpisode(episode: Episode) {
+        val s = _state.value
+        val source = s.selectedSource ?: return
+        if (episode.number in s.downloading) return
+        _state.value = s.copy(downloading = s.downloading + episode.number)
+        viewModelScope.launch {
+            val result = DownloadActions.enqueueEpisode(
+                context = getApplication(),
+                container = container,
+                animeTitle = s.title,
+                animeUrl = source.url,
+                source = source.source,
+                episodeUrl = episode.url,
+                episodeNumber = episode.number,
+                episodeTitle = episode.title,
+                anilistId = s.media?.id,
+                cover = s.media?.cover,
+                totalEpisodes = s.media?.totalEpisodes ?: s.episodes.size,
+            )
+            val current = _state.value
+            val newDownloading = current.downloading - episode.number
+            _state.value = current.copy(
+                downloading = newDownloading,
+                message = result.fold(
+                    onSuccess = { "Episódio ${episode.number} adicionado aos downloads" },
+                    onFailure = { "Falha ao baixar: ${it.message}" },
+                ),
+            )
+        }
+    }
+
+    fun downloadRange(range: String) {
+        val s = _state.value
+        val episodes = s.episodes
+        if (episodes.isEmpty()) return
+        val selected = parseRange(range, episodes.map { it.number })
+        if (selected.isEmpty()) {
+            _state.value = s.copy(message = "Intervalo inválido. Use ex.: 1-5, 3, 5-")
+            return
+        }
+        selected.forEach { number ->
+            episodes.firstOrNull { it.number == number }?.let { downloadEpisode(it) }
+        }
+        _state.value = _state.value.copy(message = "Baixando ${selected.size} episódio(s)…")
+    }
+
+    fun toggleAiring() {
+        val s = _state.value
+        val media = s.media ?: return
+        val source = s.selectedSource
+        if (s.binding != null) {
+            container.airing.upsert(s.binding.copy(enabled = !s.binding.enabled))
+            _state.value = s.copy(
+                binding = container.airing.find(media.id),
+                message = if (s.binding.enabled) "Monitoramento desligado" else "Monitoramento ligado",
+            )
+            return
+        }
+        if (source == null) {
+            _state.value = s.copy(message = "Escolha uma fonte primeiro")
+            return
+        }
+        val binding = AiringBinding(
+            anilistId = media.id,
+            title = s.title,
+            cover = media.cover,
+            source = source.source,
+            animeUrl = source.url,
+            params = source.params,
+            lastDownloadedEpisode = 0,
+            enabled = true,
+        )
+        container.airing.upsert(binding)
+        _state.value = s.copy(binding = binding, message = "Monitoramento de novos episódios ligado")
+    }
+
+    fun clearMessage() {
+        _state.value = _state.value.copy(message = null)
+    }
+
+    fun consumeAutoPlay() {
+        _state.value = _state.value.copy(pendingAutoPlay = null)
+    }
+
+    companion object {
+        fun parseRange(input: String, available: List<Int>): List<Int> {
+            val values = available.toSet()
+            val text = input.trim().replace(" ", "")
+            if (text.isEmpty()) return emptyList()
+            val result = sortedSetOf<Int>()
+            for (part in text.split(",")) {
+                if (part.isEmpty()) continue
+                val dash = part.indexOf('-')
+                if (dash < 0) {
+                    part.toIntOrNull()?.takeIf { it in values }?.let { result.add(it) }
+                    continue
+                }
+                val left = part.substring(0, dash)
+                val right = part.substring(dash + 1)
+                val lo = if (left.isEmpty()) available.minOrNull() ?: 1 else left.toIntOrNull() ?: continue
+                val hi = if (right.isEmpty()) available.maxOrNull() ?: continue else right.toIntOrNull() ?: continue
+                if (lo > hi) continue
+                for (n in lo..hi) if (n in values) result.add(n)
+            }
+            return result.toList()
+        }
+    }
+}

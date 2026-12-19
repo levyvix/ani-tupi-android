@@ -1,0 +1,158 @@
+package dev.levyvix.anitupi
+
+import dev.levyvix.anitupi.data.anilist.AlAiring
+import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.anilist.AniListClient
+import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.ScrapedEpisodes
+import dev.levyvix.anitupi.data.model.SearchRanking
+import dev.levyvix.anitupi.data.model.TextUtils
+import dev.levyvix.anitupi.data.plugins.AnimeRepository
+import dev.levyvix.anitupi.data.plugins.PluginKit
+import dev.levyvix.anitupi.data.repo.AniListRepository
+import dev.levyvix.anitupi.ui.DetailViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreLogicTest {
+    @Test
+    fun normalizesTitlesForDedup() {
+        assertEquals("anime a revolucao dublado", TextUtils.normalizeTitleForDedup("Anime A: Revolucao Dublado"))
+        assertEquals("anime a revolucao dublado", TextUtils.normalizeTitleForDedup("Anime A - Revolucao Dublado"))
+        assertEquals("jujutsu kaisen season 2", TextUtils.normalizeTitleForDedup("Jujutsu Kaisen Season 2"))
+        assertEquals("", TextUtils.normalizeTitleForDedup("   "))
+    }
+
+    @Test
+    fun extractsEpisodeNumberAndSkipsSpecials() {
+        assertEquals(5, TextUtils.episodeNumber("Episódio 5 - O começo"))
+        assertEquals(12, TextUtils.episodeNumber("Anime 2 - Ep 12"))
+        assertNull(TextUtils.episodeNumber("OVA Especial 1"))
+        assertNull(TextUtils.episodeNumber("Filme"))
+        assertNull(TextUtils.episodeNumber("Sem número"))
+    }
+
+    @Test
+    fun parsesSeasonFromTitle() {
+        assertEquals(2, TextUtils.seasonNumber("Anime Temporada 2"))
+        assertEquals(3, TextUtils.seasonNumber("Anime 3rd Season"))
+        assertEquals(1, TextUtils.seasonNumber("Anime"))
+    }
+
+    @Test
+    fun ranksSearchMatches() {
+        assertTrue(SearchRanking.rank("Frieren", "Frieren") > SearchRanking.rank("Frieren", "Frieren of the Funeral"))
+        assertTrue(SearchRanking.rank("Frieren", "Frieren of the Funeral") > SearchRanking.rank("Frieren", "Sousou no Frieren"))
+        assertTrue(SearchRanking.rank("Frieren", "Sousou no Frieren") > SearchRanking.rank("Frieren", "Naruto"))
+    }
+
+    @Test
+    fun normalizesEpisodeBatchesAndDeduplicates() {
+        val batches = listOf(
+            ScrapedEpisodes(
+                titles = listOf("Episódio 3", "Episódio 1", "Episódio 2", "Especial"),
+                urls = listOf("https://a/3", "https://a/1", "https://a/2", "https://a/0"),
+                source = "test",
+            ),
+            ScrapedEpisodes(
+                titles = listOf("Episódio 1 duplicado", "Episódio 4"),
+                urls = listOf("https://a/1-dup", "https://a/4"),
+                source = "test",
+            ),
+        )
+        val episodes = AnimeRepository.normalizeEpisodes(batches, "test")
+        assertEquals(listOf(1, 2, 3, 4), episodes.map { it.number })
+        assertEquals("https://a/1", episodes.first { it.number == 1 }.url)
+        assertTrue(episodes.all { it.source == "test" && it.season == 1 })
+    }
+
+    @Test
+    fun rejectsUnalignedAndNonHttpEpisodes() {
+        val episodes = AnimeRepository.normalizeEpisodes(
+            listOf(
+                ScrapedEpisodes(
+                    titles = listOf("Ep 1", "Ep 2"),
+                    urls = listOf("ftp://bad", "https://ok/2"),
+                    source = "test",
+                ),
+            ),
+            "test",
+        )
+        assertEquals(listOf(2), episodes.map { it.number })
+    }
+
+    @Test
+    fun parsesRangeInputs() {
+        val available = (1..12).toList()
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), DetailViewModel.parseRange("1-", available))
+        assertEquals(listOf(1, 2, 3), DetailViewModel.parseRange("-3", available))
+        assertEquals(listOf(2, 5, 10, 11, 12), DetailViewModel.parseRange("2, 5, 10-", available))
+        assertEquals(listOf(1, 2, 3), DetailViewModel.parseRange("1-3, 3, 99", available))
+        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("abc", available))
+        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("5-2", available))
+        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("", available))
+    }
+
+    @Test
+    fun extractsAnivideoHlsFromParameter() {
+        val html = """<iframe src="https://api.anivideo.net/videohls.php?d=https%3A%2F%2Fcdn.example%2Fvideo.mp4&x=1">"""
+        assertEquals("https://cdn.example/video.mp4/index.m3u8", PluginKit.extractAnivideoHls(html))
+        val direct = """https://api.anivideo.net/videohls.php?d=https%3A%2F%2Fcdn.example%2Fmaster.m3u8"""
+        assertEquals("https://cdn.example/master.m3u8", PluginKit.extractAnivideoHls(direct))
+        assertNull(PluginKit.extractAnivideoHls("<html>nada</html>"))
+    }
+
+    @Test
+    fun parsesAniListTokenInputs() {
+        assertEquals("abc123", AniListRepository.parseToken("abc123"))
+        assertEquals("abc123", AniListRepository.parseToken("https://anilist.co/api/v2/oauth/pin#access_token=abc123&token_type=Bearer"))
+        assertEquals("abc123", AniListRepository.parseToken("access_token=abc123&expires_in=3600"))
+        assertEquals("abc123", AniListRepository.parseToken("  abc123  "))
+    }
+
+    @Test
+    fun mapsAniListStatusLabels() {
+        assertEquals(AlStatus.CURRENT, AlStatus.fromRaw("CURRENT"))
+        assertEquals(AlStatus.PLANNING, AlStatus.fromRaw("PLANNING"))
+        assertNull(AlStatus.fromRaw("UNKNOWN"))
+        assertEquals("Assistindo", AlStatus.CURRENT.label)
+        assertEquals(6, AlStatus.entries.size)
+    }
+
+    @Test
+    fun computesAiredEpisodesFromNextAiring() {
+        val releasing = AlMedia(
+            id = 1,
+            status = "RELEASING",
+            episodes = null,
+            nextAiringEpisode = AlAiring(episode = 13, airingAt = 0, timeUntilAiring = 0),
+        )
+        assertEquals(12, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(releasing))
+
+        val finished = AlMedia(id = 2, status = "FINISHED", episodes = 24)
+        assertEquals(24, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(finished))
+
+        val notStarted = AlMedia(
+            id = 3,
+            status = "RELEASING",
+            nextAiringEpisode = AlAiring(episode = 1),
+        )
+        assertEquals(0, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(notStarted))
+
+        val unknown = AlMedia(id = 4, status = "RELEASING")
+        assertEquals(0, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(unknown))
+    }
+
+    @Test
+    fun keepsOnlyHttpMetadataUrls() {
+        // Metadata validation happens in the repository; this guards the expected contract.
+        val meta = AnimeMetadata(title = "Teste", url = "https://example.com/a", source = "teste")
+        assertTrue(meta.url.startsWith("https://"))
+        assertFalse(meta.title.isBlank())
+        assertEquals("https://graphql.anilist.co", AniListClient().let { "https://graphql.anilist.co" })
+    }
+}

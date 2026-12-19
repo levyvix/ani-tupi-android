@@ -1,0 +1,31 @@
+# ani-tupi-android — notas para agentes
+
+App Android nativo do ani-tupi. O repositório Python original (`../ani-tupi`) é a
+referência de comportamento dos plugins e do fluxo AniList; não o modifique a partir daqui.
+
+## Ambiente
+
+```bash
+export JAVA_HOME=$HOME/.local/share/jdk/jdk-17.0.21.1+2
+export ANDROID_HOME=$HOME/Android/Sdk
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
+`scripts/build-install.sh`; screenshots via `adb exec-out screencap -p > shot.png`.
+
+## Regras
+
+- Kotlin/Compose apenas; sem React Native/Flutter/KMP UI.
+- ViewModels orquestram; plugins (`data/plugins/*Plugin.kt`) são adaptadores puros e
+  síncronos, sem imports de `services`/UI. O contrato está em `ScraperPlugin.kt`.
+- `AnimeRepository` é o único ponto que agrega plugins; busca tem orçamento de 20 s
+  no total (resultados parciais são aceitos).
+- Novos plugins: um arquivo por fonte em `data/plugins`, registrado em
+  `PluginCatalog.create()` na ordem de prioridade do ani-tupi.
+- Player: Media3 com `CacheDataSource` compartilhado com os downloads. Sempre passar
+  `mimeType` quando detectado (CDNs servem HLS em URLs `.jpg`).
+- Dependências centralizadas em `gradle/libs.versions.toml`.
+- Testes unitários de lógica pura em `app/src/test`; não exigem emulador.
+- Nunca commitar tokens do AniList, `local.properties`, APKs ou diretórios de build.
