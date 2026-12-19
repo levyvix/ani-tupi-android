@@ -74,10 +74,11 @@ class HomeViewModel(
         private const val SECONDS_PER_DAY = 24L * 60 * 60
 
         /**
-         * "Novos episódios" igual à aba do CLI: animes da lista Assistindo com o
-         * próximo episódio agendado para os próximos 90 dias (em dia ou atrasados)
-         * e animes finalizados há menos de 60 dias que ainda não foram completados.
-         * Ordena do mais atrasado para o menos atrasado; empates pelo próximo a sair.
+         * "Novos episódios" igual à aba do CLI, mas mostrando só os atrasados: animes
+         * da lista Assistindo com próximo episódio agendado para os próximos 90 dias
+         * que têm episódio já exibido não assistido, e animes finalizados há menos de
+         * 60 dias que ainda não foram completados. Ordena do mais atrasado para o
+         * menos atrasado; empates pelo próximo episódio a sair.
          */
         fun newEpisodeAnimes(
             entries: List<AlListEntry>,
@@ -130,7 +131,8 @@ class HomeViewModel(
                     } else {
                         null
                     }
-                }.sortedWith(
+                }.filter { it.behind > 0 }
+                .sortedWith(
                     compareByDescending<NewEpisodeAnime> { it.behind }
                         .thenBy { it.airingAt ?: Long.MAX_VALUE }
                         .thenBy {

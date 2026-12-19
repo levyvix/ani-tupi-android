@@ -155,6 +155,17 @@ private fun AniTupiAppUi(container: AppContainer) {
         }
     }
 
+    fun selectTab(target: String) {
+        if (route == target) return
+        navController.navigate(target) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = colors.canvas,
@@ -163,15 +174,7 @@ private fun AniTupiAppUi(container: AppContainer) {
             if (showBottomBar) {
                 AniBottomBar(
                     currentRoute = route,
-                    onSelect = { target ->
-                        navController.navigate(target) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onSelect = { target -> selectTab(target) },
                 )
             }
         },
@@ -203,8 +206,8 @@ private fun AniTupiAppUi(container: AppContainer) {
                                     ),
                                 )
                             },
-                            onOpenSearch = { navController.navigate("search") },
-                            onOpenProfile = { navController.navigate("library") },
+                            onOpenSearch = { selectTab("search") },
+                            onOpenProfile = { selectTab("library") },
                             onOpenSettings = { navController.navigate("settings") },
                         )
                     }
@@ -267,7 +270,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 )
                                 navController.navigate("player")
                             },
-                            onOpenLibrary = { navController.navigate("library") },
+                            onOpenLibrary = { selectTab("library") },
                         )
                     }
                 }

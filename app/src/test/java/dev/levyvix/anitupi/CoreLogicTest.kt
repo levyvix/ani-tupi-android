@@ -202,9 +202,10 @@ class CoreLogicTest {
                 entry(8, "PLANNING", 0, "RELEASING", nextEp = 5, airingAt = now + 3600),
             )
         val result = HomeViewModel.newEpisodeAnimes(entries, now)
-        assertEquals(listOf(2, 5, 1), result.map { it.entry.media?.id })
-        assertEquals(listOf(2, 1, 0), result.map { it.behind })
-        assertEquals(listOf(false, true, false), result.map { it.finished })
+        // Em dia (id 1) fica de fora; só atrasados aparecem.
+        assertEquals(listOf(2, 5), result.map { it.entry.media?.id })
+        assertEquals(listOf(2, 1), result.map { it.behind })
+        assertEquals(listOf(false, true), result.map { it.finished })
         assertEquals(10, result[0].aired)
         assertEquals(8, result[0].watched)
         assertEquals(emptyList<HomeViewModel.NewEpisodeAnime>(), HomeViewModel.newEpisodeAnimes(emptyList(), now))

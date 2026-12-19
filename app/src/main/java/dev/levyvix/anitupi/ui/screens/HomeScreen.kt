@@ -367,11 +367,10 @@ private fun NewEpisodeCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 val statusText =
-                    when {
-                        item.finished -> "Finalizado · você viu ${item.watched} de ${item.aired}"
-                        item.behind > 0 -> "Você viu EP ${item.watched} · já saiu EP ${item.aired}"
-                        else ->
-                            "Próximo EP ${item.nextEpisode} ${timeUntilAiring(item.airingAt)} · você viu ${item.watched}"
+                    if (item.finished) {
+                        "Finalizado · você viu ${item.watched} de ${item.aired}"
+                    } else {
+                        "Você viu EP ${item.watched} · já saiu EP ${item.aired}"
                     }
                 Text(
                     statusText,
@@ -381,34 +380,14 @@ private fun NewEpisodeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(7.dp))
-                if (item.behind > 0) {
-                    Pill(
-                        text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
-                        color = colors.onAccent,
-                        background = colors.accent,
-                        border = null,
-                    )
-                } else {
-                    Pill(
-                        text = "Em dia",
-                        color = colors.teal,
-                    )
-                }
+                Pill(
+                    text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
+                    color = colors.onAccent,
+                    background = colors.accent,
+                    border = null,
+                )
             }
         }
-    }
-}
-
-private fun timeUntilAiring(airingAt: Long?): String {
-    if (airingAt == null) return "em breve"
-    val seconds = (airingAt - System.currentTimeMillis() / 1000).coerceAtLeast(0)
-    val days = seconds / 86400
-    val hours = (seconds % 86400) / 3600
-    val minutes = (seconds % 3600) / 60
-    return when {
-        days > 0 -> "sai em ${days}d ${hours}h"
-        hours > 0 -> "sai em ${hours}h ${minutes}m"
-        else -> "sai em ${minutes}m"
     }
 }
 
