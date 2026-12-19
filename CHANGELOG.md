@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/levyvix/ani-tupi-android/compare/v0.3.1...v0.3.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* preserva a conta AniList entre reinstalações com backup em Downloads ([#11](https://github.com/levyvix/ani-tupi-android/issues/11)) ([af45ee8](https://github.com/levyvix/ani-tupi-android/commit/af45ee86cec687fffb9c27e67ebb129c23e87508))
+
 ## [0.3.1](https://github.com/levyvix/ani-tupi-android/compare/v0.3.0...v0.3.1) (2026-12-19)
 
 
