@@ -93,6 +93,12 @@ fun LibraryScreen(
                 result.data?.getStringExtra(AniListAuthActivity.EXTRA_TOKEN)?.let(viewModel::login)
             }
         }
+    val restoreLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) viewModel.restoreBackup(uri)
+        }
 
     LaunchedEffect(token?.accessToken) {
         if (token != null) viewModel.refresh()
@@ -154,6 +160,25 @@ fun LibraryScreen(
                             enabled = !loggingIn,
                             onClick = { showTokenDialog = true },
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton(
+                            text = "Restaurar conta do backup",
+                            enabled = !loggingIn,
+                            onClick = {
+                                restoreLauncher.launch(
+                                    arrayOf("application/json", "text/plain", "application/octet-stream"),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "O app salva a sessão em Downloads/ani-tupi/ani-tupi-anilist-account.json. " +
+                                "Depois de reinstalar, use \"Restaurar conta do backup\" e escolha esse arquivo " +
+                                "se a conta não voltar sozinha.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textTertiary,
                         )
                         if (loginError != null) {
                             Spacer(Modifier.height(10.dp))

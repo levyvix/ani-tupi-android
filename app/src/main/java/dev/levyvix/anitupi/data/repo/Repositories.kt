@@ -115,7 +115,8 @@ class AuthRepository(
     private val prefs: SharedPreferences,
 ) {
     private val key = "anilist_token"
-    private val _state = MutableStateFlow(load())
+    private val appContext = context.applicationContext
+    private val _state = MutableStateFlow(loadOrRestore())
     val state: StateFlow<AniListToken?> = _state.asStateFlow()
     val token: String? get() = _state.value?.accessToken
 
@@ -128,20 +129,140 @@ class AuthRepository(
         }
     }
 
+    /**
+     * Se os dados do app foram apagados (desinstalação), tenta restaurar a sessão
+     * AniList a partir do backup em Downloads/ani-tupi/ani-tupi-anilist-account.json,
+     * que sobrevive à desinstalação.
+     */
+    private fun loadOrRestore(): AniListToken? {
+        load()?.let { return it }
+        val backup = readBackup() ?: return null
+        prefs.edit().putString(key, Http.json.encodeToString(AniListToken.serializer(), backup)).apply()
+        return backup
+    }
+
     private fun save(value: AniListToken?) {
         if (value == null) {
             prefs.edit().remove(key).apply()
+            deleteBackup()
         } else {
             prefs.edit().putString(key, Http.json.encodeToString(AniListToken.serializer(), value)).apply()
+            writeBackup(value)
         }
         _state.value = value
-        // Agenda o backup do Android para restaurar a conta AniList numa reinstalação.
+        // Agenda também o backup do Android (Auto Backup) como segunda camada.
         runCatching {
             android.app.backup
-                .BackupManager(context)
+                .BackupManager(appContext)
                 .dataChanged()
         }
     }
+
+    private fun findBackupUris(): List<android.net.Uri> {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return emptyList()
+        val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(android.provider.MediaStore.Downloads._ID)
+        val selection =
+            "${android.provider.MediaStore.Downloads.RELATIVE_PATH} LIKE ? AND " +
+                "${android.provider.MediaStore.Downloads.DISPLAY_NAME} LIKE ?"
+        val args =
+            arrayOf(
+                "${android.os.Environment.DIRECTORY_DOWNLOADS}/$BACKUP_FOLDER/%",
+                "ani-tupi-anilist-account%",
+            )
+        return try {
+            appContext.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        add(android.content.ContentUris.withAppendedId(collection, cursor.getLong(0)))
+                    }
+                }
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun findBackupUri(): android.net.Uri? = findBackupUris().firstOrNull()
+
+    private fun writeBackup(token: AniListToken) {
+        try {
+            val payload = Http.json.encodeToString(AniListToken.serializer(), token).toByteArray()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val resolver = appContext.contentResolver
+                val existing = findBackupUri()
+                if (existing != null) {
+                    resolver.openOutputStream(existing, "wt")?.use { it.write(payload) }
+                    return
+                }
+                val values =
+                    android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, BACKUP_FILE_NAME)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                        put(
+                            android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                            "${android.os.Environment.DIRECTORY_DOWNLOADS}/$BACKUP_FOLDER",
+                        )
+                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                val uri =
+                    resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return
+                resolver.openOutputStream(uri)?.use { it.write(payload) }
+                values.clear()
+                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } else {
+                val dir = legacyBackupDir() ?: return
+                dir.mkdirs()
+                java.io.File(dir, BACKUP_FILE_NAME).writeBytes(payload)
+            }
+        } catch (_: Exception) {
+            // backup é best-effort: nunca impede login/logout
+        }
+    }
+
+    private fun readBackup(): AniListToken? {
+        return try {
+            val payload =
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val uri = findBackupUri() ?: return null
+                    appContext.contentResolver
+                        .openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() } ?: return null
+                } else {
+                    val dir = legacyBackupDir() ?: return null
+                    val file = java.io.File(dir, BACKUP_FILE_NAME)
+                    if (!file.exists()) return null
+                    file.readText()
+                }
+            Http.json.decodeFromString(AniListToken.serializer(), payload)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun deleteBackup() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                findBackupUris().forEach { uri ->
+                    appContext.contentResolver.delete(uri, null, null)
+                }
+            } else {
+                val dir = legacyBackupDir() ?: return
+                java.io.File(dir, BACKUP_FILE_NAME).delete()
+            }
+        } catch (_: Exception) {
+            // ignore
+        }
+    }
+
+    private fun legacyBackupDir(): java.io.File? =
+        java.io.File(
+            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+            BACKUP_FOLDER,
+        )
 
     fun saveToken(token: AniListToken) = save(token)
 
@@ -155,6 +276,33 @@ class AuthRepository(
     }
 
     fun logout() = save(null)
+
+    /**
+     * Restaura a sessão a partir de um arquivo escolhido pelo usuário via seletor do
+     * Android (SAF), necessário após reinstalação no Android 11+ porque o arquivo em
+     * Downloads deixa de pertencer ao app.
+     */
+    fun restoreFromBackupUri(uri: android.net.Uri): Boolean {
+        val token =
+            try {
+                appContext.contentResolver
+                    .openInputStream(uri)
+                    ?.bufferedReader()
+                    ?.use { reader ->
+                        Http.json.decodeFromString(AniListToken.serializer(), reader.readText())
+                    }
+            } catch (_: Exception) {
+                null
+            } ?: return false
+        if (token.accessToken.isBlank()) return false
+        save(token)
+        return true
+    }
+
+    companion object {
+        const val BACKUP_FOLDER = "ani-tupi"
+        const val BACKUP_FILE_NAME = "ani-tupi-anilist-account.json"
+    }
 }
 
 /** Store for downloaded episode metadata (files live in app-specific storage). */

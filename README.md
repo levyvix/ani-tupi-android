@@ -112,6 +112,8 @@ O APK também fica disponível como artefato do workflow.
 
 Os APKs de release são assinados com a mesma chave em todos os builds (secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` no GitHub). Por isso a atualização instala por cima da versão anterior preservando **conta AniList logada, histórico, ajustes e downloads**. Além disso, o app agenda backup do Android (`backup_rules.xml` / `data_extraction_rules.xml`) para restaurar a sessão e os dados locais numa reinstalação no mesmo aparelho.
 
+A sessão AniList também é salva em um backup explícito em **Downloads/ani-tupi/ani-tupi-anilist-account.json** (via MediaStore, sem permissão no Android 10+). Ao reinstalar o app (mesmo após desinstalar), se não houver token local o app restaura a conta automaticamente desse arquivo; fazer logout remove o arquivo.
+
 > O workflow de release precisa da permissão **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** habilitada para o `release-please` abrir a PR de release com o `GITHUB_TOKEN`.
 
 ## Capturas
