@@ -574,12 +574,39 @@ fun PlayerScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 if (source != null) {
-                    Row(
+                    Box(
                         Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                        horizontalArrangement = Arrangement.End,
                     ) {
+                        if (state.sources.size > 1) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.CenterStart)
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(Color(0x33FFFFFF))
+                                    .clickable {
+                                        viewModel.tryNextSource()
+                                        bumpControls()
+                                    }.padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Rounded.SwapHoriz,
+                                        null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        "${state.sourceIndex + 1}/${state.sources.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
                         Box(
                             Modifier
+                                .align(Alignment.CenterEnd)
                                 .clip(RoundedCornerShape(Dimens.smallRadius))
                                 .background(Color(0xCC1E1E1E))
                                 .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(Dimens.smallRadius))
@@ -664,90 +691,64 @@ fun PlayerScreen(
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(Modifier.width(84.dp)) {
+                    Box(
+                        Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
                         if (state.hasPrev) {
-                            PlayerControlButton(
-                                icon = Icons.Rounded.SkipPrevious,
-                                label = "Anterior",
-                                onClick = {
-                                    viewModel.previousEpisode()
-                                    bumpControls()
-                                },
-                            )
+                            Box(Modifier.padding(end = 14.dp)) {
+                                PlayerControlButton(
+                                    icon = Icons.Rounded.SkipPrevious,
+                                    label = "Anterior",
+                                    onClick = {
+                                        viewModel.previousEpisode()
+                                        bumpControls()
+                                    },
+                                )
+                            }
                         }
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(58.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xCCFFFFFF))
-                                .clickable {
-                                    val current = player
-                                    if (current != null) {
-                                        if (current.isPlaying) {
-                                            viewModel.saveCurrentPlaybackPosition(current.currentPosition, durationMs)
-                                            current.pause()
-                                        } else {
-                                            current.play()
-                                        }
-                                        bumpControls()
+                    Box(
+                        Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xCCFFFFFF))
+                            .clickable {
+                                val current = player
+                                if (current != null) {
+                                    if (current.isPlaying) {
+                                        viewModel.saveCurrentPlaybackPosition(current.currentPosition, durationMs)
+                                        current.pause()
+                                    } else {
+                                        current.play()
                                     }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                                tint = Color(0xFF111111),
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                        if (state.hasNext) {
-                            PlayerControlButton(
-                                icon = Icons.Rounded.SkipNext,
-                                label = "Próximo",
-                                onClick = {
-                                    viewModel.nextEpisode()
                                     bumpControls()
-                                },
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.width(84.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (state.sources.size > 1) {
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(Dimens.smallRadius))
-                                    .background(Color(0x33FFFFFF))
-                                    .clickable {
-                                        viewModel.tryNextSource()
-                                        bumpControls()
-                                    }.padding(horizontal = 8.dp, vertical = 7.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Rounded.SwapHoriz,
-                                        null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(
-                                        "${state.sourceIndex + 1}/${state.sources.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                    )
                                 }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                            tint = Color(0xFF111111),
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    Box(
+                        Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (state.hasNext) {
+                            Box(Modifier.padding(start = 14.dp)) {
+                                PlayerControlButton(
+                                    icon = Icons.Rounded.SkipNext,
+                                    label = "Próximo",
+                                    onClick = {
+                                        viewModel.nextEpisode()
+                                        bumpControls()
+                                    },
+                                )
                             }
                         }
                     }
