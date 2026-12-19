@@ -42,5 +42,17 @@ class AppContainer(
                 downloads.add(meta.toDownloadedEpisode())
             }
         }
+        Downloads.onRestored = { request ->
+            runCatching {
+                val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))
+                downloads.add(meta.toDownloadedEpisode())
+            }
+        }
+        Downloads.onRemoved = { request ->
+            runCatching {
+                val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))
+                downloads.remove(meta.toDownloadedEpisode())
+            }
+        }
     }
 }

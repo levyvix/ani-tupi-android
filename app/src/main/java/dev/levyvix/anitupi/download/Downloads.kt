@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
@@ -18,7 +19,12 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import dev.levyvix.anitupi.R
 import dev.levyvix.anitupi.data.net.Http
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Collections
 
 @OptIn(UnstableApi::class)
 object Downloads {
@@ -35,8 +41,17 @@ object Downloads {
     @Volatile
     private var databaseProvider: StandaloneDatabaseProvider? = null
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val restoredIds: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
     /** Called on the main thread when a download finishes. */
     var onCompleted: ((DownloadRequest) -> Unit)? = null
+
+    /** Called when a completed download is removed from the device. */
+    var onRemoved: ((DownloadRequest) -> Unit)? = null
+
+    /** Called after a download was restored from the public backup after a reinstall. */
+    var onRestored: ((DownloadRequest) -> Unit)? = null
 
     @Synchronized
     fun init(context: Context) {
@@ -67,6 +82,25 @@ object Downloads {
                 ) {
                     if (download.state == Download.STATE_COMPLETED) {
                         onCompleted?.invoke(download.request)
+                        val keys = DownloadKeyStore.keys(app, download.request.id)
+                        scope.launch {
+                            DownloadBackup.backup(app, cache, download, keys)
+                        }
+                    }
+                }
+
+                override fun onDownloadRemoved(
+                    downloadManager: DownloadManager,
+                    download: Download,
+                ) {
+                    val id = download.request.id
+                    restoredIds.remove(id)
+                    scope.launch {
+                        val keys = DownloadKeyStore.keys(app, id)
+                        keys.forEach { key -> cache.removeResource(key) }
+                        DownloadBackup.delete(app, id)
+                        DownloadKeyStore.delete(app, id)
+                        onRemoved?.invoke(download.request)
                     }
                 }
             },
@@ -74,6 +108,22 @@ object Downloads {
         databaseProvider = db
         simpleCache = cache
         downloadManager = manager
+        scope.launch {
+            val existing = mutableListOf<Download>()
+            runCatching {
+                index.getDownloads().use { cursor ->
+                    while (cursor.moveToNext()) existing.add(cursor.download)
+                }
+            }
+            if (existing.isEmpty()) {
+                DownloadBackup.restore(app, cache, db) { request ->
+                    restoredIds.add(request.id)
+                    onRestored?.invoke(request)
+                }
+            } else {
+                DownloadBackup.backupExistingIfMissing(app, cache, existing)
+            }
+        }
     }
 
     fun manager(context: Context): DownloadManager {
@@ -110,12 +160,65 @@ object Downloads {
         context: Context,
         id: String,
     ) {
+        if (restoredIds.contains(id)) {
+            val app = context.applicationContext
+            scope.launch {
+                val cache = simpleCache
+                val db = databaseProvider
+                val request =
+                    runCatching {
+                        db?.let {
+                            androidx.media3.exoplayer.offline
+                                .DefaultDownloadIndex(it)
+                                .getDownload(id)
+                                ?.request
+                        }
+                    }.getOrNull()
+                val keys = DownloadKeyStore.keys(app, id)
+                keys.forEach { key -> cache?.removeResource(key) }
+                runCatching {
+                    db?.let {
+                        androidx.media3.exoplayer.offline
+                            .DefaultDownloadIndex(it)
+                            .removeDownload(id)
+                    }
+                }
+                DownloadBackup.delete(app, id)
+                DownloadKeyStore.delete(app, id)
+                restoredIds.remove(id)
+                request?.let { onRemoved?.invoke(it) }
+            }
+            return
+        }
+        val app = context.applicationContext
+        scope.launch {
+            DownloadBackup.delete(app, id)
+            DownloadKeyStore.delete(app, id)
+        }
         DownloadService.sendRemoveDownload(
             context,
             AniTupiDownloadService::class.java,
             id,
             false,
         )
+    }
+
+    suspend fun restoreFromBackupTree(
+        context: Context,
+        treeUri: Uri,
+    ): Int {
+        init(context.applicationContext)
+        val cache = simpleCache ?: return 0
+        val db = databaseProvider ?: return 0
+        return DownloadBackup.restoreFromTree(
+            context = context.applicationContext,
+            treeUri = treeUri,
+            cache = cache,
+            databaseProvider = db,
+        ) { request ->
+            restoredIds.add(request.id)
+            onRestored?.invoke(request)
+        }
     }
 
     fun createNotificationChannel(context: Context) {

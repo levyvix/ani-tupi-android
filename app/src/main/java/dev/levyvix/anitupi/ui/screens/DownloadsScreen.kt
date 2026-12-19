@@ -1,5 +1,7 @@
 package dev.levyvix.anitupi.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,6 +77,10 @@ fun DownloadsScreen(
     val message by viewModel.message.collectAsState()
     val colors = LocalAniColors.current
     var tab by rememberSaveable { mutableStateOf(0) }
+    val restoreLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) viewModel.restoreDownloads(uri)
+        }
 
     DisposableEffect(Unit) {
         viewModel.startPolling()
@@ -131,6 +137,27 @@ fun DownloadsScreen(
                         description =
                             "Abra um anime, escolha uma fonte e toque em Baixar " +
                                 "(ou no ícone de download de um episódio) para assistir offline.",
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SecondaryButton(
+                        text = "Restaurar downloads do backup",
+                        icon = Icons.Rounded.CloudDownload,
+                        onClick = {
+                            val initial =
+                                android.provider.DocumentsContract.buildDocumentUri(
+                                    "com.android.externalstorage.documents",
+                                    "primary:Download/ani-tupi/downloads",
+                                )
+                            restoreLauncher.launch(initial)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Os episódios baixados ficam salvos em Downloads/ani-tupi/downloads. " +
+                            "Depois de reinstalar, toque acima e selecione essa pasta para restaurar sem baixar de novo.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary,
                     )
                 }
             }

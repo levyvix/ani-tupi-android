@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.exoplayer.hls.offline.HlsDownloader
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.Downloader
@@ -55,7 +57,15 @@ class HeaderDownloaderFactory(
             CacheDataSource
                 .Factory()
                 .setCache(Downloads.cache(context))
-                .setUpstreamDataSourceFactory(http)
+                .setCacheKeyFactory(
+                    object : CacheKeyFactory {
+                        override fun buildCacheKey(dataSpec: DataSpec): String {
+                            val key = CacheKeyFactory.DEFAULT.buildCacheKey(dataSpec)
+                            DownloadKeyStore.record(context, request.id, key)
+                            return key
+                        }
+                    },
+                ).setUpstreamDataSourceFactory(http)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val uri = request.uri.toString()
         val isHls = request.mimeType == MimeTypes.APPLICATION_M3U8 || uri.contains(".m3u8")
