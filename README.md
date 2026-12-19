@@ -96,34 +96,21 @@ Mudanças entram por **pull request** para `main`:
 
 Os commits seguem o padrão convencional (`feat:`, `fix:`, `chore:`, `docs:`).
 
-## Releases automáticas
+## Versão e releases (release-please)
 
-Todo push em `main` — na prática, o merge de uma PR — (ou execução manual em **Actions → Release APK**) roda lint/testes, compila o APK release assinado e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
+O versionamento é feito pelo **[release-please](https://github.com/googleapis/release-please)** a partir dos commits convencionais das PRs mescladas em `main` (`release-please-config.json` + `.release-please-manifest.json`):
 
-As notas de cada release são geradas por `scripts/release_notes.py`: listam as **pull requests mescladas** desde a release anterior (título, número, autor e link), os commits diretos que não vieram de PR e o link de comparação entre as duas versões, para o usuário ver exatamente o que mudou antes de atualizar.
+1. Cada PR mesclada atualiza/abre uma PR de release (`chore(main): release X.Y.Z`) que agrega as mudanças no `CHANGELOG.md` e atualiza o arquivo `VERSION`.
+2. O número da versão segue SemVer: `feat:` sobe minor, `fix:` sobe patch, `BREAKING CHANGE` sobe major (ex.: após `feat` a partir de `0.1.0` → `0.2.0`).
+3. Ao fazer merge da PR de release, o workflow **Release** cria a tag e o GitHub Release `vX.Y.Z` com as notas agrupadas por PR (Features, Bug Fixes, etc.), compila o APK release assinado com `versionName` = `X.Y.Z` e anexa o APK à release.
 
-O APK também fica disponível como artefato do workflow. Para instalar no celular, baixe o APK da release mais recente e permita a instalação de fontes desconhecidas.
+O app instalado usa o mesmo esquema: **Ajustes → Atualizações** consulta a última release, compara pela versão SemVer e baixa/instala o APK novo preservando a conta AniList, o histórico e os downloads. O arquivo `VERSION` continua servindo de versão padrão para builds locais (`./scripts/gradlew.sh :app:assembleDebug`).
+
+O APK também fica disponível como artefato do workflow.
 
 Os APKs de release são assinados com a mesma chave em todos os builds (secrets `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` no GitHub). Por isso a atualização instala por cima da versão anterior preservando **conta AniList logada, histórico, ajustes e downloads**. Além disso, o app agenda backup do Android (`backup_rules.xml` / `data_extraction_rules.xml`) para restaurar a sessão e os dados locais numa reinstalação no mesmo aparelho.
 
-## Lint, formatação e pre-commit
-
-O projeto usa **ktlint** (plugin Gradle `org.jlleitschuh.gradle.ktlint`, regras em `.editorconfig`) e **pre-commit**:
-
-```bash
-uv tool install pre-commit   # uma vez por máquina
-pre-commit install           # instala os hooks neste clone
-./scripts/check.sh           # ktlintCheck + testes unitários + assembleDebug (o que o CI roda)
-```
-
-Hooks configurados em `.pre-commit-config.yaml`:
-
-- `ktlint-format` — formata os arquivos Kotlin (`:app:ktlintFormat`)
-- `ktlint-check` — lint de estilo Kotlin (`:app:ktlintCheck`)
-- `unit-tests` — testes unitários (`:app:testDebugUnitTest`)
-- hooks básicos de higiene: espaços no fim da linha, newline final, YAML válido, conflitos de merge, arquivos grandes
-
-Se o `ktlint-format` alterar algum arquivo, o commit é interrompido para você revisar e adicionar as mudanças (`git add` + novo `git commit`). O workflow de release também roda `ktlintCheck` antes de gerar o APK.
+> O workflow de release precisa da permissão **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** habilitada para o `release-please` abrir a PR de release com o `GITHUB_TOKEN`.
 
 ## Capturas
 
