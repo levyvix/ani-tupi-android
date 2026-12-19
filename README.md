@@ -93,8 +93,8 @@ Mudanças entram por **pull request** para `main`:
 
 1. Crie uma branch descritiva (ex.: `feat/nome-da-feature`, `fix/nome-do-bug`).
 2. Abra a PR; o workflow **CI** roda `ktlintCheck`, testes unitários e `assembleDebug`.
-3. Espere os checks passarem e faça o merge da PR.
-4. O merge em `main` dispara o workflow **Release APK**, que gera a release assinada seguinte e lista as PRs mescladas desde a versão anterior nas notas.
+3. Espere os checks passarem e faça o **squash merge** da PR (o repositório só permite squash merge; commits de merge duplicam as notas do `release-please`).
+4. O merge em `main` atualiza a PR de release do `release-please`; ao mesclá-la, o workflow **Release** publica a versão seguinte e anexa o APK assinado.
 
 Os commits seguem o padrão convencional (`feat:`, `fix:`, `chore:`, `docs:`).
 
