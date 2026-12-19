@@ -5,6 +5,12 @@ plugins {
 }
 
 val baseVersionName = rootProject.file("VERSION").readText().trim()
+val baseVersionCode =
+    run {
+        val core = baseVersionName.substringBefore("-")
+        val parts = core.split(".").map { it.toIntOrNull() ?: 0 }
+        parts.getOrElse(0) { 0 } * 10000 + parts.getOrElse(1) { 0 } * 100 + parts.getOrElse(2) { 0 }
+    }
 val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull
 val releaseStorePassword = providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() } ?: "anitupi"
@@ -20,7 +26,7 @@ android {
         applicationId = "dev.levyvix.anitupi"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.environmentVariable("APP_VERSION_CODE").orNull?.toIntOrNull() ?: 1
+        versionCode = providers.environmentVariable("APP_VERSION_CODE").orNull?.toIntOrNull() ?: baseVersionCode
         versionName = providers.environmentVariable("APP_VERSION_NAME").orNull ?: baseVersionName
         vectorDrawables.useSupportLibrary = true
     }
@@ -44,6 +50,16 @@ android {
             // Releases are signed with the same key on CI so in-app updates install over
             // the previous version and keep app data (AniList session, history, downloads).
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        create("preview") {
+            initWith(getByName("release"))
+            isDebuggable = true
+            isMinifyEnabled = false
+            isShrinkResources = false
+            // Local previews use the same release key (when available) and versionCode as the
+            // published APK so they install over a release and future in-app updates install over them.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 
