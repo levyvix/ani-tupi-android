@@ -453,6 +453,23 @@ class DownloadsViewModel(
         }
     }
 
+    fun restoreDownloads(treeUri: android.net.Uri) {
+        viewModelScope.launch {
+            _message.value = "Restaurando downloads do backup…"
+            val restored =
+                withContext(Dispatchers.IO) {
+                    Downloads.restoreFromBackupTree(getApplication(), treeUri)
+                }
+            _message.value =
+                if (restored > 0) {
+                    "$restored download(s) restaurado(s) do backup"
+                } else {
+                    "Nenhum download novo encontrado nessa pasta"
+                }
+            refresh()
+        }
+    }
+
     fun toggleAutoDownload(enabled: Boolean) {
         container.settings.update { it.copy(airingAutoDownload = enabled) }
         val app = getApplication<Application>()
