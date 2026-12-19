@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/levyvix/ani-tupi-android/compare/v0.2.0...v0.3.0) (2026-12-19)
+
+
+### Features
+
+* novo ícone oficial com torii vermelho no preto ([#7](https://github.com/levyvix/ani-tupi-android/issues/7)) ([4106901](https://github.com/levyvix/ani-tupi-android/commit/4106901d540eec11407043d3e1c575d3637af3f7))
+
 ## [0.2.0](https://github.com/levyvix/ani-tupi-android/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
