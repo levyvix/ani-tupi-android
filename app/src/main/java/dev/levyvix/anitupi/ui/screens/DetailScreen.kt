@@ -93,8 +93,12 @@ fun DetailScreen(
 
     val source = state.selectedSource
     val historyEntry =
-        remember(history, source) {
-            if (source != null) history.firstOrNull { it.source == source.source && it.animeUrl == source.url } else null
+        remember(history, source, state.media?.id, state.title) {
+            history.firstOrNull { entry ->
+                (state.media?.id != null && entry.anilistId == state.media?.id) ||
+                    (source != null && entry.source == source.source && entry.animeUrl == source.url) ||
+                    (state.title.isNotBlank() && entry.animeTitle == state.title)
+            }
         }
     // "Continuar de onde parei": usa o maior progresso entre o histórico local e o AniList.
     val anilistProgress = state.media?.mediaListEntry?.progress ?: 0
@@ -224,6 +228,24 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 verticalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
+                                val allSelected = state.selectedSource == null
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(Dimens.smallRadius))
+                                        .background(if (allSelected) colors.accent else colors.surface)
+                                        .border(
+                                            1.dp,
+                                            if (allSelected) colors.accent else colors.border,
+                                            RoundedCornerShape(Dimens.smallRadius),
+                                        ).clickable { viewModel.selectAllSources() }
+                                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                                ) {
+                                    Text(
+                                        "Todas",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (allSelected) colors.onAccent else colors.textWeak,
+                                    )
+                                }
                                 state.sources.forEach { src ->
                                     val selected = state.selectedSource == src
                                     Box(
@@ -245,6 +267,13 @@ fun DetailScreen(
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                "Em Todas, os episódios de todas as fontes aparecem na ordem de prioridade do ani-tupi; " +
+                                    "escolher uma fonte filtra a lista.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textTertiary,
+                            )
                             Spacer(Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -292,7 +321,7 @@ fun DetailScreen(
                         EpisodeRow(
                             episode = episode,
                             sourceLabel =
-                                if (episode.source != source?.source) {
+                                if (source == null || episode.source != source.source) {
                                     pluginNames[episode.source] ?: episode.source
                                 } else {
                                     null
@@ -604,7 +633,9 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                episode.title.ifBlank { "Episódio ${episode.number}" },
+                dev.levyvix.anitupi.data.model.TextUtils.episodeDisplayTitle(
+                    episode.title.ifBlank { "Episódio ${episode.number}" },
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.text,
                 maxLines = 1,

@@ -57,6 +57,18 @@ class DetailViewModel(
     private val episodeErrors = mutableMapOf<String, String>()
     private val loadingEpisodeSources = mutableSetOf<String>()
 
+    // Official ani-tupi priority order: dattebayo, anitube, otakulogia, sushianimes, ...
+    private val priorityOrder: List<String> = container.plugins.all.map { it.name }
+
+    private fun priorityIndex(sourceName: String): Int = priorityOrder.indexOf(sourceName).let { if (it < 0) Int.MAX_VALUE else it }
+
+    private fun preferredSource(): AnimeSource? {
+        val s = _state.value
+        return s.selectedSource
+            ?: s.sources.minByOrNull { priorityIndex(it.source) }
+            ?: s.sources.firstOrNull()
+    }
+
     val token = container.auth.state
     val history = container.history.state
 
@@ -96,9 +108,9 @@ class DetailViewModel(
                     binding = media?.let { container.airing.find(it.id) },
                     pendingAutoPlay = autoPlayEpisode,
                 )
-            if (explicit != null) selectSource(explicit)
-            // Sources stream in as each plugin answers; the first one starts loading
-            // episodes immediately while the others are still being discovered.
+            if (explicit != null) loadEpisodesFor(explicit)
+            // Sources stream in as each plugin answers; every source loads episodes in
+            // parallel and contributes to the merged list (official priority order).
             launch { discoverSources(media, resolvedTitle, listOfNotNull(explicit)) }
         }
     }
@@ -173,12 +185,9 @@ class DetailViewModel(
                     if (incoming.isNotEmpty()) {
                         // One chip per plugin; earlier (higher-ranked) queries keep priority.
                         val fresh = incoming.distinctBy { it.source }
-                        merged = merged + fresh
+                        merged = (merged + fresh).distinctBy { it.source }.sortedBy { priorityIndex(it.source) }
                         seenPlugins.addAll(fresh.map { it.source })
                         _state.value = _state.value.copy(sources = merged)
-                        if (_state.value.selectedSource == null && merged.isNotEmpty()) {
-                            selectSource(merged.first())
-                        }
                         // Every discovered source contributes episodes to the merged list.
                         fresh.forEach { source -> loadEpisodesFor(source) }
                     }
@@ -208,10 +217,15 @@ class DetailViewModel(
         desiredSeason: Int,
     ): Boolean = matchesDesiredSeasonTitle(hitTitle, params, desiredSeason)
 
+    /** "Todas as fontes" mode: merge every source using the official priority order. */
+    fun selectAllSources() {
+        _state.value = _state.value.copy(selectedSource = null, episodesError = null)
+        rebuildEpisodes()
+    }
+
+    /** Filters the episode list to a specific source (playback fallback still uses all). */
     fun selectSource(source: AnimeSource) {
         _state.value = _state.value.copy(selectedSource = source, episodesError = null)
-        // Rebuild right away so episodes already cached from other sources stay visible,
-        // preferring the newly selected source's URLs where it has the episode.
         rebuildEpisodes()
         loadEpisodesFor(source)
     }
@@ -253,23 +267,25 @@ class DetailViewModel(
      */
     private fun rebuildEpisodes() {
         val s = _state.value
+        // Official ani-tupi priority order decides which source URL represents each episode.
         val orderedSources =
-            buildList {
-                s.selectedSource?.let { add(it.source) }
-                s.sources.forEach { add(it.source) }
-            }.distinct()
+            priorityOrder.filter { it in episodesBySource } +
+                episodesBySource.keys.filter { it !in priorityOrder }
         val merged = mergeEpisodes(orderedSources, episodesBySource)
+        val visible = s.selectedSource?.let { selected -> merged.filter { it.source == selected.source } } ?: merged
         val loading = loadingEpisodeSources.isNotEmpty()
         val errors = orderedSources.mapNotNull { episodeErrors[it] }
         val error =
             when {
-                merged.isEmpty() && !loading && errors.isNotEmpty() -> errors.first()
-                merged.isEmpty() && !loading && s.selectedSource != null -> "Nenhum episódio encontrado nas fontes"
+                visible.isEmpty() && !loading && s.selectedSource != null ->
+                    "Nenhum episódio encontrado nesta fonte"
+                visible.isEmpty() && !loading && errors.isNotEmpty() -> errors.first()
+                visible.isEmpty() && !loading -> "Nenhum episódio encontrado nas fontes"
                 else -> null
             }
         _state.value =
             _state.value.copy(
-                episodes = merged,
+                episodes = visible,
                 episodesLoading = loading,
                 episodesError = error,
             )
@@ -279,11 +295,7 @@ class DetailViewModel(
         episodesBySource.clear()
         episodeErrors.clear()
         val s = _state.value
-        val toLoad =
-            buildList {
-                s.selectedSource?.let { add(it) }
-                addAll(s.sources)
-            }.distinctBy { it.source }
+        val toLoad = s.sources.sortedBy { priorityIndex(it.source) }
         _state.value = s.copy(episodes = emptyList(), episodesError = null)
         if (toLoad.isEmpty()) {
             _state.value = _state.value.copy(episodesLoading = false)
@@ -292,12 +304,32 @@ class DetailViewModel(
         toLoad.forEach { loadEpisodesFor(it) }
     }
 
+    /** All known sources for an episode, highest official priority first. */
+    private fun episodeCandidates(episode: Episode): List<Episode> {
+        val orderedSources =
+            priorityOrder.filter { it in episodesBySource } +
+                episodesBySource.keys.filter { it !in priorityOrder }
+        return orderedSources
+            .mapNotNull { sourceName ->
+                episodesBySource[sourceName]?.firstOrNull {
+                    it.season == episode.season && it.number == episode.number
+                }
+            }.distinctBy { it.source }
+    }
+
     fun playEpisode(episode: Episode) {
         val s = _state.value
-        val source = s.selectedSource ?: return
+        val source = preferredSource() ?: AnimeSource(episode.url, episode.source)
         val media = s.media
         val episodes = s.episodes
-        val index = episodes.indexOfFirst { it.url == episode.url && it.source == episode.source }
+        val index =
+            episodes.indexOfFirst {
+                it.season == episode.season && it.number == episode.number
+            }
+        val candidatesByEpisode =
+            episodes.associate { ep ->
+                "${ep.season}-${ep.number}" to episodeCandidates(ep)
+            }
         container.playback.play(
             PlaybackRequest(
                 animeTitle = s.title,
@@ -308,6 +340,7 @@ class DetailViewModel(
                 anilistId = media?.id,
                 cover = media?.cover,
                 totalEpisodes = media?.totalEpisodes?.takeIf { it > 0 } ?: episodes.size,
+                episodeCandidates = candidatesByEpisode,
             ),
         )
     }
@@ -377,7 +410,7 @@ class DetailViewModel(
 
     fun downloadEpisode(episode: Episode) {
         val s = _state.value
-        val source = s.selectedSource ?: return
+        val source = preferredSource() ?: return
         if (episode.number in s.downloading) return
         _state.value = s.copy(downloading = s.downloading + episode.number)
         val episodeSource = episode.source.ifBlank { source.source }
@@ -428,7 +461,7 @@ class DetailViewModel(
     fun toggleAiring() {
         val s = _state.value
         val media = s.media ?: return
-        val source = s.selectedSource
+        val source = preferredSource()
         if (s.binding != null) {
             container.airing.upsert(s.binding.copy(enabled = !s.binding.enabled))
             _state.value =
