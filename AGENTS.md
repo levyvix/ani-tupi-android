@@ -17,10 +17,18 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 
 ## Fluxo de mudanças
 
-- Nunca commitar direto em `main`: criar branch descritiva, abrir PR, aguardar o workflow
-  **CI** (ktlintCheck + testes + assembleDebug) passar e então fazer merge da PR.
+- **Toda mudança que for subir precisa de aprovação no emulador antes da PR:**
+  1. Compile e instale a mudança no emulador (`scripts/build-install.sh` ou build de
+     preview assinado com a mesma chave para preservar os dados).
+  2. Navegue até a tela/fluxo afetado, capture screenshots e mostre ao usuário o que mudou.
+  3. Peça a opinião/aprovação dele. **Só abra a pull request se o usuário aprovar.**
+- Depois da aprovação: nunca commitar direto em `main`; criar branch descritiva, abrir PR,
+  aguardar o workflow **CI** (ktlintCheck + testes + assembleDebug) passar e então fazer
+  merge da PR.
 - O merge em `main` dispara o workflow **Release APK**; as notas da release listam as
   PRs mescladas desde a release anterior (via `scripts/release_notes.py`).
+- Não fazer merge de PR sem a aprovação explícita do usuário sobre a mudança já vista no
+  emulador.
 
 ## Qualidade
 
