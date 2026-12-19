@@ -94,6 +94,9 @@ class UpdateManager(
 
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
+    /** APK waiting for the user to grant "install unknown apps" and come back. */
+    private var pendingInstallPath: String? = null
+
     /** Runs a silent check at most once per day (called when the app opens). */
     fun silentCheckIfDue() {
         val now = System.currentTimeMillis()
@@ -229,23 +232,46 @@ class UpdateManager(
      * Opens the package installer. Returns false when the user first needs to grant
      * "install unknown apps" to ani-tupi (the system settings screen is opened).
      */
-    fun install(file: File): Boolean {
+    fun install(file: File): Boolean =
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                pendingInstallPath = file.absolutePath
+                val intent =
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                false
+            } else {
+                pendingInstallPath = null
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val intent =
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                true
+            }
+        } catch (e: Exception) {
+            _state.value =
+                UpdateState.Failed(
+                    "Não foi possível abrir o instalador: ${e.message.orEmpty().ifBlank { "erro desconhecido" }}",
+                )
+            false
+        }
+
+    /**
+     * Called when the app returns to foreground. If we sent the user to grant
+     * "install unknown apps", installs automatically as soon as the permission is on.
+     */
+    fun retryPendingInstallIfAllowed(): Boolean {
+        val path = pendingInstallPath ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-            val intent =
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
             return false
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent =
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        return true
+        pendingInstallPath = null
+        return install(File(path))
     }
 
     companion object {

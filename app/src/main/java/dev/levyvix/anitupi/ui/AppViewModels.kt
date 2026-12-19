@@ -413,9 +413,13 @@ class SettingsViewModel(
 
     fun installUpdate(filePath: String) {
         val installed = container.updates.install(java.io.File(filePath))
-        if (!installed) {
-            _message.value = "Permita instalar apps desconhecidos e toque em Instalar novamente"
+        if (!installed && container.updates.state.value !is dev.levyvix.anitupi.data.update.UpdateState.Failed) {
+            _message.value = "Permita instalar apps desconhecidos; ao voltar, a instalação continua sozinha"
         }
+    }
+
+    fun onAppResumed() {
+        container.updates.retryPendingInstallIfAllowed()
     }
 
     fun setGithubToken(token: String) {
