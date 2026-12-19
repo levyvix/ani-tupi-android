@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.ui
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
@@ -8,6 +9,7 @@ import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +35,8 @@ class PlayerViewModel(
         val notice: String? = null,
         val attempt: Int = 0,
         val playbackSpeed: Float = 1f,
+        /** Saved position for the current episode, used when the player is (re)created. */
+        val resumePositionMs: Long = 0L,
     ) {
         val currentSource: PlayerSource? get() = sources.getOrNull(sourceIndex)
         val hasNext: Boolean get() = request != null && episodeIndex < request.episodes.lastIndex
@@ -43,6 +47,9 @@ class PlayerViewModel(
     val state: StateFlow<State> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var lastKnownPositionMs = 0L
+    private var lastSavedPositionMs = 0L
+    private var lastPositionSaveAt = 0L
 
     init {
         viewModelScope.launch {
@@ -58,11 +65,20 @@ class PlayerViewModel(
         loadCurrent()
     }
 
-    private fun loadCurrent() {
+    private fun loadCurrent(resumeOverrideMs: Long? = null) {
         val s = _state.value
         val request = s.request ?: return
         val episode = request.episodes.getOrNull(s.episodeIndex) ?: return
         loadJob?.cancel()
+        val history = rememberCurrentEpisode(request, episode)
+        val episodeKey = PlaybackProgress.episodeKey(episode.season, episode.number)
+        val resumeMs =
+            resumeOverrideMs?.takeIf { it > 0L }
+                ?: history.episodePositionsMs[episodeKey]
+                ?: 0L
+        lastKnownPositionMs = resumeMs
+        lastSavedPositionMs = resumeMs
+        lastPositionSaveAt = 0L
         _state.value =
             s.copy(
                 episode = episode,
@@ -71,10 +87,9 @@ class PlayerViewModel(
                 sources = emptyList(),
                 sourceIndex = 0,
                 attempt = s.attempt + 1,
+                resumePositionMs = resumeMs,
             )
         viewModelScope.launch {
-            // History + AniList progress update run alongside source resolution.
-            launch(Dispatchers.IO) { updateProgress(request, episode) }
             try {
                 val sources =
                     if (request.offline) {
@@ -135,35 +150,112 @@ class PlayerViewModel(
         }
     }
 
-    private suspend fun updateProgress(
+    /** Remembers the episode being opened without marking it as watched yet. */
+    private fun rememberCurrentEpisode(
         request: PlaybackRequest,
         episode: Episode,
-    ) {
+    ): HistoryEntry {
         val existing = container.history.find(request.source, request.animeUrl)
-        val watched = ((existing?.watchedEpisodes ?: emptyList()) + episode.number).distinct().sorted()
-        container.history.upsert(
-            HistoryEntry(
+        val base =
+            existing ?: HistoryEntry(
                 animeTitle = request.animeTitle,
                 animeUrl = request.animeUrl,
                 source = request.source,
-                anilistId = request.anilistId,
-                cover = request.cover,
+            )
+        val updated =
+            base.copy(
+                animeTitle = request.animeTitle,
+                animeUrl = request.animeUrl,
+                source = request.source,
+                anilistId = request.anilistId ?: base.anilistId,
+                cover = request.cover ?: base.cover,
                 episodeNumber = episode.number,
                 episodeTitle = episode.title,
                 episodeUrl = episode.url,
-                totalEpisodes = request.totalEpisodes,
-                watchedEpisodes = watched,
-            ),
-        )
-        val anilistId = request.anilistId ?: return
-        container.anilistRepo.recordWatched(
-            mediaId = anilistId,
-            episode = episode.number,
-            totalEpisodes = request.totalEpisodes.takeIf { it > 0 },
+                totalEpisodes = request.totalEpisodes.takeIf { it > 0 } ?: base.totalEpisodes,
+            )
+        container.history.upsert(updated)
+        return updated
+    }
+
+    /** Called periodically by the player loop to persist progress and detect the 70% mark. */
+    fun onPlaybackProgress(
+        positionMs: Long,
+        durationMs: Long,
+    ) {
+        val s = _state.value
+        val request = s.request ?: return
+        val episode = s.episode ?: return
+        if (positionMs < 0L) return
+        lastKnownPositionMs = positionMs
+        if (PlaybackProgress.shouldMarkWatched(positionMs, durationMs)) {
+            markWatchedIfNeeded(request, episode)
+        }
+        if (positionMs == lastSavedPositionMs) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastPositionSaveAt > 0L && now - lastPositionSaveAt < POSITION_SAVE_INTERVAL_MS) return
+        savePosition(request, episode, positionMs)
+        lastSavedPositionMs = positionMs
+        lastPositionSaveAt = now
+    }
+
+    /** Immediate save for the current episode (pause, app background, back). */
+    fun saveCurrentPlaybackPosition(positionMs: Long) {
+        val s = _state.value
+        if (s.request == null || s.episode == null || positionMs < 0L) return
+        lastKnownPositionMs = positionMs
+        savePosition(s.request, s.episode, positionMs)
+    }
+
+    /** Immediate save for a specific episode; used when the player is disposed during episode changes. */
+    fun savePlaybackPosition(
+        request: PlaybackRequest?,
+        episode: Episode?,
+        positionMs: Long,
+    ) {
+        if (request == null || episode == null || positionMs < 0L) return
+        savePosition(request, episode, positionMs)
+    }
+
+    private fun savePosition(
+        request: PlaybackRequest,
+        episode: Episode,
+        positionMs: Long,
+    ) {
+        val key = PlaybackProgress.episodeKey(episode.season, episode.number)
+        container.history.savePosition(
+            source = request.source,
+            animeUrl = request.animeUrl,
+            episodeKey = key,
+            positionMs = positionMs.coerceAtLeast(0L),
         )
     }
 
-    fun retry() = loadCurrent()
+    private fun markWatchedIfNeeded(
+        request: PlaybackRequest,
+        episode: Episode,
+    ) {
+        if (!container.history.markWatched(request.source, request.animeUrl, episode.number)) return
+        val anilistId = request.anilistId ?: return
+        viewModelScope.launch {
+            container.anilistRepo.recordWatched(
+                mediaId = anilistId,
+                episode = episode.number,
+                totalEpisodes = request.totalEpisodes.takeIf { it > 0 },
+            )
+        }
+    }
+
+    /** Marks the episode watched when playback reaches the end (e.g. duration unknown). */
+    fun onPlaybackEnded() {
+        val s = _state.value
+        val request = s.request ?: return
+        val episode = s.episode ?: return
+        markWatchedIfNeeded(request, episode)
+        nextEpisode()
+    }
+
+    fun retry() = loadCurrent(resumeOverrideMs = lastKnownPositionMs)
 
     fun nextEpisode() {
         val s = _state.value
@@ -187,8 +279,9 @@ class PlayerViewModel(
         val s = _state.value
         val request = s.request ?: return
         if (index !in request.episodes.indices) return
+        val sameEpisode = index == s.episodeIndex
         _state.value = s.copy(episodeIndex = index)
-        loadCurrent()
+        loadCurrent(resumeOverrideMs = if (sameEpisode) lastKnownPositionMs else null)
     }
 
     fun tryNextSource() {
@@ -200,6 +293,7 @@ class PlayerViewModel(
                     error = null,
                     attempt = s.attempt + 1,
                     notice = "Tentando fonte alternativa…",
+                    resumePositionMs = lastKnownPositionMs.coerceAtLeast(0L),
                 )
         } else if (s.hasNext) {
             nextEpisode()
@@ -217,6 +311,7 @@ class PlayerViewModel(
                     attempt = s.attempt + 1,
                     notice = "Falha na fonte, tentando a próxima…",
                     error = null,
+                    resumePositionMs = lastKnownPositionMs.coerceAtLeast(0L),
                 )
         } else {
             _state.value = s.copy(error = message)
@@ -239,11 +334,12 @@ class PlayerViewModel(
     companion object {
         const val MIN_SPEED = 1f
         const val MAX_SPEED = 2.5f
+        const val POSITION_SAVE_INTERVAL_MS = 2_000L
         val SPEED_OPTIONS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f)
     }
 
     fun clearErrorAndRetry() {
         _state.value = _state.value.copy(error = null)
-        loadCurrent()
+        loadCurrent(resumeOverrideMs = lastKnownPositionMs)
     }
 }

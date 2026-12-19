@@ -78,6 +78,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -87,6 +90,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import dev.levyvix.anitupi.download.Downloads
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.components.HairlineCard
 import dev.levyvix.anitupi.ui.components.PrimaryButton
@@ -176,51 +180,64 @@ fun PlayerScreen(
             } else {
                 val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
                 val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
-                ExoPlayer
-                    .Builder(context)
-                    .setMediaSourceFactory(mediaSourceFactory)
-                    .build()
-                    .apply {
-                        val builder = MediaItem.Builder().setUri(source.url)
-                        val mime = source.mimeType
-                        when {
-                            mime != null &&
-                                dev.levyvix.anitupi.data.net.Http
-                                    .isHlsMime(mime) ->
-                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                            source.url.contains(".m3u8") || source.url.contains("m3u8") ->
-                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                            mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
+                val exo =
+                    ExoPlayer
+                        .Builder(context)
+                        .setMediaSourceFactory(mediaSourceFactory)
+                        .build()
+                val builder = MediaItem.Builder().setUri(source.url)
+                val mime = source.mimeType
+                when {
+                    mime != null &&
+                        dev.levyvix.anitupi.data.net.Http
+                            .isHlsMime(mime) ->
+                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    source.url.contains(".m3u8") || source.url.contains("m3u8") ->
+                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
+                }
+                var pendingResumeMs = state.resumePositionMs.coerceAtLeast(0L)
+                exo.setMediaItem(builder.build())
+                exo.prepare()
+                exo.playWhenReady = true
+                exo.setPlaybackSpeed(state.playbackSpeed)
+                exo.addListener(
+                    object : Player.Listener {
+                        override fun onIsPlayingChanged(playing: Boolean) {
+                            isPlaying = playing
                         }
-                        setMediaItem(builder.build())
-                        prepare()
-                        playWhenReady = true
-                        setPlaybackSpeed(state.playbackSpeed)
-                        addListener(
-                            object : Player.Listener {
-                                override fun onIsPlayingChanged(playing: Boolean) {
-                                    isPlaying = playing
-                                }
 
-                                override fun onPlaybackStateChanged(playbackState: Int) {
-                                    isBuffering = playbackState == Player.STATE_BUFFERING
-                                    if (playbackState == Player.STATE_READY) {
-                                        isPlaying = playWhenReady
-                                        if (durationMs <= 0) {
-                                            durationMs = duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-                                        }
-                                    }
-                                    if (playbackState == Player.STATE_ENDED) {
-                                        viewModel.nextEpisode()
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            isBuffering = playbackState == Player.STATE_BUFFERING
+                            if (playbackState == Player.STATE_READY) {
+                                isPlaying = exo.playWhenReady
+                                val knownDuration =
+                                    exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+                                if (knownDuration > 0) durationMs = knownDuration
+                                if (pendingResumeMs > 0L) {
+                                    val target =
+                                        PlaybackProgress.resumePositionMs(
+                                            pendingResumeMs,
+                                            knownDuration,
+                                        )
+                                    pendingResumeMs = 0L
+                                    if (target > 0L) {
+                                        exo.seekTo(target)
+                                        if (scrubPosition == null) positionMs = target
                                     }
                                 }
+                            }
+                            if (playbackState == Player.STATE_ENDED) {
+                                viewModel.onPlaybackEnded()
+                            }
+                        }
 
-                                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                    viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
-                                }
-                            },
-                        )
-                    }
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
+                        }
+                    },
+                )
+                exo
             }
         }
 
@@ -228,15 +245,38 @@ fun PlayerScreen(
         player?.setPlaybackSpeed(state.playbackSpeed)
     }
     DisposableEffect(player) {
-        onDispose { player?.release() }
+        val activeRequest = state.request
+        val activeEpisode = state.episode
+        onDispose {
+            player?.let { current ->
+                viewModel.savePlaybackPosition(activeRequest, activeEpisode, current.currentPosition)
+                current.release()
+            }
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                    player?.let { current ->
+                        viewModel.saveCurrentPlaybackPosition(current.currentPosition)
+                    }
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(player) {
         while (player != null) {
+            val currentPosition = player.currentPosition.coerceAtLeast(0)
             if (scrubPosition == null) {
-                positionMs = player.currentPosition.coerceAtLeast(0)
+                positionMs = currentPosition
             }
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+            viewModel.onPlaybackProgress(currentPosition, durationMs)
             delay(400)
         }
     }
@@ -388,6 +428,7 @@ fun PlayerScreen(
                     IconButton(
                         onClick = {
                             bumpControls()
+                            player?.let { viewModel.saveCurrentPlaybackPosition(it.currentPosition) }
                             onBack()
                         },
                     ) {
@@ -636,7 +677,12 @@ fun PlayerScreen(
                                 .clickable {
                                     val current = player
                                     if (current != null) {
-                                        if (current.isPlaying) current.pause() else current.play()
+                                        if (current.isPlaying) {
+                                            viewModel.saveCurrentPlaybackPosition(current.currentPosition)
+                                            current.pause()
+                                        } else {
+                                            current.play()
+                                        }
                                         bumpControls()
                                     }
                                 },

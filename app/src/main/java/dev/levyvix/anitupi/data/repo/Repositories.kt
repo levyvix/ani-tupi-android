@@ -66,6 +66,7 @@ class HistoryRepository(
         ListSerializer(HistoryEntry.serializer()),
         emptyList(),
     ) {
+    @Synchronized
     fun upsert(entry: HistoryEntry) {
         val updated = entry.copy(updatedAt = System.currentTimeMillis())
         val next =
@@ -80,17 +81,40 @@ class HistoryRepository(
         animeUrl: String,
     ): HistoryEntry? = state.value.firstOrNull { it.source == source && it.animeUrl == animeUrl }
 
+    @Synchronized
+    fun savePosition(
+        source: String,
+        animeUrl: String,
+        episodeKey: String,
+        positionMs: Long,
+    ) {
+        val existing = find(source, animeUrl) ?: return
+        val clamped = positionMs.coerceAtLeast(0L)
+        if (existing.episodePositionsMs[episodeKey] == clamped) return
+        upsert(
+            existing.copy(
+                episodePositionsMs = existing.episodePositionsMs + (episodeKey to clamped),
+            ),
+        )
+    }
+
+    /** Marks the episode watched once; returns true when it was newly marked. */
+    @Synchronized
     fun markWatched(
         source: String,
         animeUrl: String,
         episode: Int,
-    ) {
-        val existing = find(source, animeUrl) ?: return
+    ): Boolean {
+        val existing = find(source, animeUrl) ?: return false
+        if (episode in existing.watchedEpisodes) return false
         upsert(existing.copy(watchedEpisodes = (existing.watchedEpisodes + episode).distinct().sorted()))
+        return true
     }
 
+    @Synchronized
     fun remove(entry: HistoryEntry) = save(state.value.filterNot { it.key == entry.key })
 
+    @Synchronized
     fun clear() = save(emptyList())
 }
 
