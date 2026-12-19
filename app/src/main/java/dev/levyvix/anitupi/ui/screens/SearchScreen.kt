@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -158,7 +159,9 @@ fun SearchScreen(
                     color = colors.textTertiary,
                 )
             }
-        } else if (state.loading) {
+        } else if (state.pluginResults.isEmpty() && state.anilistResults.isEmpty() &&
+            (state.loading || !state.pluginsDone || state.anilistLoading)
+        ) {
             item { LoadingState(label = "Procurando em todas as fontes…") }
         } else {
             item {
@@ -170,42 +173,68 @@ fun SearchScreen(
                         .padding(3.dp),
                 ) {
                     SegmentTab(
-                        label = "Fontes · ${state.pluginResults.size}",
+                        label = "Fontes · ${state.pluginResults.size}" + if (!state.pluginsDone) "…" else "",
                         selected = tab == 0,
                         modifier = Modifier.weight(1f),
                         onClick = { tab = 0 },
                     )
                     SegmentTab(
-                        label = "AniList · ${state.anilistResults.size}",
+                        label = "AniList · ${state.anilistResults.size}" + if (state.anilistLoading) "…" else "",
                         selected = tab == 1,
                         modifier = Modifier.weight(1f),
                         onClick = { tab = 1 },
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-            }
-            if (tab == 0) {
-                if (state.pluginResults.isEmpty() && !state.loading) {
-                    item {
-                        EmptyState(
-                            icon = Icons.Rounded.Search,
-                            title = "Nenhuma fonte retornou resultados",
-                            description = "Tente o título em romaji ou em inglês, ou verifique as fontes habilitadas em Ajustes.",
+                if (tab == 0 && state.pluginResults.isNotEmpty() && !state.pluginsDone) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            "Buscando em mais fontes… os resultados aparecem assim que cada uma responde",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textTertiary,
                         )
                     }
                 }
-                items(state.pluginResults, key = { it.normalizedTitle + it.sources.first().source }) { hit ->
+                Spacer(Modifier.height(12.dp))
+            }
+            if (tab == 0) {
+                if (state.pluginResults.isEmpty()) {
+                    item {
+                        if (!state.pluginsDone) {
+                            LoadingState(label = "Procurando nas fontes…")
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.Search,
+                                title = "Nenhuma fonte retornou resultados",
+                                description = "Tente o título em romaji ou em inglês, ou verifique as fontes habilitadas em Ajustes.",
+                            )
+                        }
+                    }
+                }
+                items(state.pluginResults, key = { it.normalizedTitle }) { hit ->
                     SourceResultCard(hit = hit, pluginNames = pluginNames, onOpenSource = onOpenSource)
                     Spacer(Modifier.height(10.dp))
                 }
             } else {
                 if (state.anilistResults.isEmpty()) {
                     item {
-                        EmptyState(
-                            icon = Icons.Rounded.Search,
-                            title = "Nada no AniList",
-                            description = state.error ?: "Nenhum anime do catálogo corresponde a essa busca.",
-                        )
+                        if (state.anilistLoading) {
+                            LoadingState(label = "Buscando no AniList…")
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.Search,
+                                title = "Nada no AniList",
+                                description = state.error ?: "Nenhum anime do catálogo corresponde a essa busca.",
+                            )
+                        }
                     }
                 }
                 items(state.anilistResults, key = { it.id }) { media ->

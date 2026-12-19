@@ -6,9 +6,9 @@ busca em todas as fontes, episódios, player HLS, downloads offline, monitor de 
 ## Funcionalidades
 
 - **Início** — animes em alta, temporada atual e em lançamento (AniList), além de "Continuar assistindo" com o histórico local.
-- **Busca** — consulta as 11 fontes em paralelo (com orçamento de tempo por fonte) e o catálogo do AniList; resultados agrupados por título normalizado com chips por fonte.
+- **Busca** — consulta as 11 fontes em paralelo e o catálogo do AniList; os resultados aparecem **dinamicamente conforme cada fonte responde** (sem esperar a mais lenta), agrupados por título normalizado com um chip por fonte.
 - **Detalhes** — banner, capa, título (romaji/inglês), nota, episódios, duração, fãs, gêneros, sinopse, relacionados, seletor de fontes (uma entrada por plugin) e lista de episódios.
-- **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, atualização automática de histórico e progresso no AniList.
+- **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, **velocidade de reprodução de 1x a 2,5x (1x padrão)**, atualização automática de histórico e progresso no AniList.
 - **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, edição de status, progresso e nota, remoção de entradas.
 - **Downloads offline** — fila com progresso, pausa/retomada, remoção, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`).
 - **Monitor de lançamentos (airing download)** — verifica a lista "Assistindo" do AniList, detecta episódios já exibidos e não assistidos, escolhe automaticamente uma fonte compatível (ou usa a fonte marcada em "Monitorar"), baixa via WorkManager em intervalo configurável (15/30/60 min) e notifica.

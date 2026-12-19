@@ -13,8 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** All compiled-in plugins. Ported one file per source, mirroring scrapers/plugins/. */
@@ -50,44 +51,84 @@ class AnimeRepository(private val registry: PluginRegistry) {
     private suspend fun <T> timed(ms: Long, block: () -> T): T? =
         withTimeoutOrNull(ms) { scope.async { block() }.await() }
 
-    suspend fun search(query: String): List<SearchHit> = coroutineScope {
+    /**
+     * Searches every enabled plugin in parallel and invokes [onUpdate] after each
+     * plugin answers, so the UI can fill results as they arrive instead of waiting
+     * for the slowest source. Blocks until all plugins reply or [SEARCH_BUDGET_MS]
+     * elapses.
+     */
+    suspend fun searchIncremental(
+        query: String,
+        onUpdate: (List<SearchHit>) -> Unit,
+    ): List<SearchHit> {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@coroutineScope emptyList()
-        val jobs = registry.enabled().map { plugin ->
-            scope.async {
-                try {
-                    plugin.searchAnime(trimmed).map { it to plugin.name }
+        if (trimmed.isEmpty()) {
+            onUpdate(emptyList())
+            return emptyList()
+        }
+        val plugins = registry.enabled()
+        if (plugins.isEmpty()) {
+            onUpdate(emptyList())
+            return emptyList()
+        }
+        val channel = Channel<Pair<String, List<AnimeMetadata>>>(Channel.UNLIMITED)
+        val jobs = plugins.map { plugin ->
+            scope.launch {
+                val result = try {
+                    plugin.searchAnime(trimmed)
                 } catch (_: Exception) {
                     emptyList()
                 }
+                channel.send(plugin.name to result)
             }
         }
-        val perPlugin: List<Pair<AnimeMetadata, String>> =
-            withTimeoutOrNull(20_000) { jobs.awaitAll().flatten() } ?: run {
-            val finished = jobs.mapNotNull { job ->
-                if (job.isCompleted) runCatching { job.await() }.getOrNull() else null
-            }.flatten()
-            jobs.forEach { if (!it.isCompleted) it.cancel() }
-            finished
+        val perPlugin = HashMap<String, List<AnimeMetadata>>()
+        var latest: List<SearchHit> = emptyList()
+        try {
+            withTimeoutOrNull(SEARCH_BUDGET_MS) {
+                repeat(plugins.size) {
+                    val (name, result) = channel.receive()
+                    perPlugin[name] = result
+                    latest = mergeHits(
+                        trimmed,
+                        plugins.mapNotNull { p -> perPlugin[p.name]?.let { p.name to it } },
+                    )
+                    onUpdate(latest)
+                }
+            }
+        } finally {
+            jobs.forEach { it.cancel() }
+            channel.close()
         }
+        return latest
+    }
 
+    suspend fun search(query: String): List<SearchHit> = searchIncremental(query) {}
+
+    private fun mergeHits(
+        query: String,
+        perPlugin: List<Pair<String, List<AnimeMetadata>>>,
+    ): List<SearchHit> {
+        // Iterate in plugin priority order so sources of the first plugin come first.
         val merged = LinkedHashMap<String, MutableList<AnimeMetadata>>()
         val titles = HashMap<String, String>()
-        for ((meta, _) in perPlugin) {
-            if (meta.title.isBlank() || !meta.url.startsWith("http")) continue
-            val key = TextUtils.normalizeTitleForDedup(meta.title)
-            if (key.isEmpty()) continue
-            merged.getOrPut(key) { mutableListOf() }.add(meta)
-            if (key !in titles) titles[key] = meta.title
+        for ((_, metas) in perPlugin) {
+            for (meta in metas) {
+                if (meta.title.isBlank() || !meta.url.startsWith("http")) continue
+                val key = TextUtils.normalizeTitleForDedup(meta.title)
+                if (key.isEmpty()) continue
+                merged.getOrPut(key) { mutableListOf() }.add(meta)
+                if (key !in titles) titles[key] = meta.title
+            }
         }
-        merged.map { (key, entries) ->
+        return merged.map { (key, entries) ->
             val dedup = entries.distinctBy { it.source to it.url }
             SearchHit(
                 title = titles[key] ?: entries.first().title,
                 normalizedTitle = key,
                 sources = dedup.map { AnimeSource(it.url, it.source, it.params) },
             )
-        }.sortedByDescending { SearchRanking.rank(trimmed, it.title) }
+        }.sortedByDescending { SearchRanking.rank(query, it.title) }
     }
 
     suspend fun episodes(meta: AnimeMetadata): List<Episode> = coroutineScope {
@@ -132,6 +173,8 @@ class AnimeRepository(private val registry: PluginRegistry) {
     }
 
     companion object {
+        private const val SEARCH_BUDGET_MS = 25_000L
+
         fun normalizeEpisodes(batches: List<ScrapedEpisodes>, source: String): List<Episode> {
             val result = LinkedHashMap<Pair<Int, Int>, Episode>()
             for (batch in batches) {

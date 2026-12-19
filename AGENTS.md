@@ -20,8 +20,9 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 - Kotlin/Compose apenas; sem React Native/Flutter/KMP UI.
 - ViewModels orquestram; plugins (`data/plugins/*Plugin.kt`) são adaptadores puros e
   síncronos, sem imports de `services`/UI. O contrato está em `ScraperPlugin.kt`.
-- `AnimeRepository` é o único ponto que agrega plugins; busca tem orçamento de 20 s
-  no total (resultados parciais são aceitos).
+- `AnimeRepository` é o único ponto que agrega plugins; `searchIncremental` entrega
+  resultados parciais via callback conforme cada fonte responde (orçamento total de 25 s).
+  Busca e descoberta de fontes na tela de detalhes devem ser sempre incrementais.
 - Novos plugins: um arquivo por fonte em `data/plugins`, registrado em
   `PluginCatalog.create()` na ordem de prioridade do ani-tupi.
 - Player: Media3 com `CacheDataSource` compartilhado com os downloads. Sempre passar

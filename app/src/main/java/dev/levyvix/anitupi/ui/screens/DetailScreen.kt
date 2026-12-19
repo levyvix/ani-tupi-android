@@ -243,12 +243,16 @@ fun DetailScreen(
                     }
                 } else if (!state.loading) {
                     item {
-                        EmptyState(
-                            icon = Icons.Rounded.PlayArrow,
-                            title = "Nenhuma fonte encontrada",
-                            description = "Nenhum plugin habilitado retornou este anime. Tente buscar por outro título ou habilite mais fontes em Ajustes.",
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
+                        if (!state.sourcesDone) {
+                            LoadingState(label = "Procurando fontes disponíveis…")
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.PlayArrow,
+                                title = "Nenhuma fonte encontrada",
+                                description = "Nenhum plugin habilitado retornou este anime. Tente buscar por outro título ou habilite mais fontes em Ajustes.",
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
                     }
                 }
 

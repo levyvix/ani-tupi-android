@@ -40,6 +40,7 @@ class DetailViewModel(
         val media: AlMedia? = null,
         val title: String = "",
         val sources: List<AnimeSource> = emptyList(),
+        val sourcesDone: Boolean = false,
         val selectedSource: AnimeSource? = null,
         val episodes: List<Episode> = emptyList(),
         val episodesLoading: Boolean = false,
@@ -68,29 +69,29 @@ class DetailViewModel(
     fun load() {
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
-            try {
-                val media = resolveMedia()
-                val resolvedTitle = media?.displayTitle?.takeIf { it.isNotBlank() }
-                    ?: initialTitle.orEmpty()
-                val sources = resolveSources(media, resolvedTitle)
-                _state.value = _state.value.copy(
-                    loading = false,
-                    media = media,
-                    title = resolvedTitle,
-                    sources = sources,
-                    loggedIn = container.anilistRepo.isLoggedIn,
-                    binding = media?.let { container.airing.find(it.id) },
-                    pendingAutoPlay = autoPlayEpisode,
-                )
-                if (sources.isNotEmpty()) {
-                    selectSource(sources.first())
-                }
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    error = e.message ?: "Erro ao carregar o anime",
-                )
+            val media = try {
+                resolveMedia()
+            } catch (_: Exception) {
+                null
             }
+            val resolvedTitle = media?.displayTitle?.takeIf { it.isNotBlank() }
+                ?: initialTitle.orEmpty()
+            val explicit = if (initialSource != null && initialUrl != null) {
+                AnimeSource(initialUrl, initialSource)
+            } else null
+            _state.value = _state.value.copy(
+                loading = false,
+                media = media,
+                title = resolvedTitle,
+                sources = listOfNotNull(explicit),
+                loggedIn = container.anilistRepo.isLoggedIn,
+                binding = media?.let { container.airing.find(it.id) },
+                pendingAutoPlay = autoPlayEpisode,
+            )
+            if (explicit != null) selectSource(explicit)
+            // Sources stream in as each plugin answers; the first one starts loading
+            // episodes immediately while the others are still being discovered.
+            launch { discoverSources(media, resolvedTitle, listOfNotNull(explicit)) }
         }
     }
 
@@ -117,30 +118,44 @@ class DetailViewModel(
         }
     }
 
-    private suspend fun resolveSources(media: AlMedia?, title: String): List<AnimeSource> {
-        val explicit = if (initialSource != null && initialUrl != null) {
-            AnimeSource(initialUrl, initialSource)
-        } else null
+    private suspend fun discoverSources(
+        media: AlMedia?,
+        title: String,
+        initial: List<AnimeSource>,
+    ) {
         val queries = buildList {
             if (title.isNotBlank()) add(title)
-            media?.title?.romaji?.let { if (it != title) add(it) }
-            media?.title?.english?.let { if (it != title) add(it) }
+            media?.title?.romaji?.let { if (it.isNotBlank() && it != title) add(it) }
+            media?.title?.english?.let { if (it.isNotBlank() && it != title) add(it) }
+        }.distinct()
+        if (queries.isEmpty()) {
+            _state.value = _state.value.copy(sourcesDone = true)
+            return
         }
-        val referenceTitle = title.ifBlank { media?.displayTitle.orEmpty() }
-        val hits = coroutineScope {
-            queries.map { q ->
-                async(Dispatchers.IO) {
+        var merged = initial
+        coroutineScope {
+            queries.forEach { q ->
+                launch {
                     try {
-                        container.anime.search(q)
+                        container.anime.searchIncremental(q) { hits ->
+                            val incoming = hits.flatMap { it.sources }
+                            // One chip per plugin: the first (best-ranked) URL wins.
+                            val combined = (merged + incoming).distinctBy { it.source }
+                            if (combined.size != merged.size) {
+                                merged = combined
+                                _state.value = _state.value.copy(sources = combined)
+                                if (_state.value.selectedSource == null && combined.isNotEmpty()) {
+                                    selectSource(combined.first())
+                                }
+                            }
+                        }
                     } catch (_: Exception) {
-                        emptyList()
+                        // another query or source can still succeed
                     }
                 }
-            }.map { it.await() }.flatten()
-        }.sortedByDescending { SearchRanking.rank(referenceTitle, it.title) }
-        val all = listOfNotNull(explicit) + hits.flatMap { it.sources }
-        // Keep the best-ranked URL per plugin so the source picker has one chip per source.
-        return all.distinctBy { it.source }
+            }
+        }
+        _state.value = _state.value.copy(sourcesDone = true)
     }
 
     fun selectSource(source: AnimeSource) {

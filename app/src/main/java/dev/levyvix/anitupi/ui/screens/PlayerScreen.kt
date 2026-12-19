@@ -80,6 +80,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val source = state.currentSource
     var showEpisodes by remember { mutableStateOf(false) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
@@ -109,6 +110,7 @@ fun PlayerScreen(
                         setMediaItem(builder.build())
                         prepare()
                         playWhenReady = true
+                        setPlaybackSpeed(state.playbackSpeed)
                         addListener(object : Player.Listener {
                             override fun onPlaybackStateChanged(playbackState: Int) {
                                 if (playbackState == Player.STATE_ENDED) {
@@ -124,6 +126,9 @@ fun PlayerScreen(
             }
             DisposableEffect(player) {
                 onDispose { player.release() }
+            }
+            LaunchedEffect(player, state.playbackSpeed) {
+                player.setPlaybackSpeed(state.playbackSpeed)
             }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -245,6 +250,44 @@ fun PlayerScreen(
                     )
                 }
             }
+            Box {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(Dimens.smallRadius))
+                        .background(Color(0x33FFFFFF))
+                        .clickable { showSpeedMenu = true }
+                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        formatSpeed(state.playbackSpeed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = showSpeedMenu,
+                    onDismissRequest = { showSpeedMenu = false },
+                    containerColor = Color(0xFF1E1E1E),
+                ) {
+                    PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
+                        val selected = state.playbackSpeed == speed
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Text(
+                                    formatSpeed(speed) + if (speed == 1f) "  · padrão" else "",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) colors.accent else Color(0xFFEDEDED),
+                                )
+                            },
+                            onClick = {
+                                viewModel.setPlaybackSpeed(speed)
+                                showSpeedMenu = false
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
             if (state.sources.size > 1) {
                 Box(
                     Modifier
@@ -373,6 +416,11 @@ fun PlayerScreen(
             },
         )
     }
+}
+
+private fun formatSpeed(speed: Float): String {
+    val value = if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
+    return "${value}x"
 }
 
 @Composable

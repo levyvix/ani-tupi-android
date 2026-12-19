@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,9 +43,17 @@ import dev.levyvix.anitupi.ui.theme.LocalAniColors
 class AniListAuthActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            AniTupiTheme {
+            AniTupiTheme(darkTheme = true) {
                 val colors = LocalAniColors.current
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
+                }
                 var loading by remember { mutableStateOf(true) }
                 Column(Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding()) {
                     Row(

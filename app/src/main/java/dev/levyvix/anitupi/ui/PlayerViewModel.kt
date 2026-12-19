@@ -30,6 +30,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val error: String? = null,
         val notice: String? = null,
         val attempt: Int = 0,
+        val playbackSpeed: Float = 1f,
     ) {
         val currentSource: PlayerSource? get() = sources.getOrNull(sourceIndex)
         val hasNext: Boolean get() = request != null && episodeIndex < request.episodes.lastIndex
@@ -193,6 +194,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearNotice() {
         _state.value = _state.value.copy(notice = null)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        _state.value = _state.value.copy(playbackSpeed = clamped)
+    }
+
+    companion object {
+        const val MIN_SPEED = 1f
+        const val MAX_SPEED = 2.5f
+        val SPEED_OPTIONS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f)
     }
 
     fun clearErrorAndRetry() {

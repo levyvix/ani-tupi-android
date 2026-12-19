@@ -101,6 +101,8 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         val query: String = "",
         val loading: Boolean = false,
         val searched: Boolean = false,
+        val pluginsDone: Boolean = false,
+        val anilistLoading: Boolean = false,
         val pluginResults: List<SearchHit> = emptyList(),
         val anilistResults: List<AlMedia> = emptyList(),
         val error: String? = null,
@@ -108,10 +110,12 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    private var searchJob: Job? = null
 
     fun onQueryChange(value: String) {
         _state.value = _state.value.copy(query = value)
         if (value.isBlank()) {
+            searchJob?.cancel()
             _state.value = State()
         }
     }
@@ -119,16 +123,39 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     fun search() {
         val query = _state.value.query.trim()
         if (query.isEmpty()) return
-        _state.value = _state.value.copy(loading = true, searched = true, error = null)
-        viewModelScope.launch {
-            val anilistResult = withContext(Dispatchers.IO) { container.anilistRepo.search(query) }
-            val pluginResults = container.anime.search(query)
-            _state.value = _state.value.copy(
-                loading = false,
-                pluginResults = pluginResults,
-                anilistResults = anilistResult.getOrDefault(emptyList()),
-                error = anilistResult.exceptionOrNull()?.message,
-            )
+        searchJob?.cancel()
+        _state.value = _state.value.copy(
+            loading = true,
+            searched = true,
+            error = null,
+            pluginsDone = false,
+            anilistLoading = true,
+            pluginResults = emptyList(),
+            anilistResults = emptyList(),
+        )
+        searchJob = viewModelScope.launch {
+            // AniList and each plugin are independent: the UI receives whatever answers first.
+            launch {
+                val result = withContext(Dispatchers.IO) { container.anilistRepo.search(query) }
+                _state.value = _state.value.copy(
+                    anilistLoading = false,
+                    anilistResults = result.getOrDefault(emptyList()),
+                    error = result.exceptionOrNull()?.message,
+                )
+            }
+            launch {
+                val hits = container.anime.searchIncremental(query) { partial ->
+                    _state.value = _state.value.copy(
+                        pluginResults = partial,
+                        loading = false,
+                    )
+                }
+                _state.value = _state.value.copy(
+                    pluginResults = hits,
+                    pluginsDone = true,
+                    loading = false,
+                )
+            }
         }
     }
 }
