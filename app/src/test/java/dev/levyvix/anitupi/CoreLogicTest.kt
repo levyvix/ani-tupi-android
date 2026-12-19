@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.anilist.AlAiring
+import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AniListClient
@@ -15,6 +16,7 @@ import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.HomeViewModel
+import dev.levyvix.anitupi.ui.LibraryViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -320,6 +322,30 @@ class CoreLogicTest {
         assertNull(AlStatus.fromRaw("UNKNOWN"))
         assertEquals("Assistindo", AlStatus.CURRENT.label)
         assertEquals(6, AlStatus.entries.size)
+    }
+
+    @Test
+    fun splitsPlannedListIntoReleasedAndUpcoming() {
+        fun entry(
+            id: Int,
+            mediaStatus: String?,
+        ) = AlListEntry(
+            id = id,
+            status = AlStatus.PLANNING.raw,
+            media = AlMedia(id = id, status = mediaStatus),
+        )
+        val sections =
+            LibraryViewModel.plannedSections(
+                listOf(
+                    entry(1, "FINISHED"),
+                    entry(2, "RELEASING"),
+                    entry(3, "NOT_YET_RELEASED"),
+                    entry(4, null),
+                    entry(5, "NOT_YET_RELEASED"),
+                ),
+            )
+        assertEquals(listOf(1, 2, 4), sections.released.map { it.id })
+        assertEquals(listOf(3, 5), sections.upcoming.map { it.id })
     }
 
     @Test

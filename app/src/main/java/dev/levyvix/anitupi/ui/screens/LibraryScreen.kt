@@ -65,6 +65,7 @@ import dev.levyvix.anitupi.ui.components.Pill
 import dev.levyvix.anitupi.ui.components.PrimaryButton
 import dev.levyvix.anitupi.ui.components.ScreenTitle
 import dev.levyvix.anitupi.ui.components.SecondaryButton
+import dev.levyvix.anitupi.ui.components.SectionHeader
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 
@@ -309,13 +310,38 @@ fun LibraryScreen(
                         }
                     }
                 }
-                items(entries, key = { it.id }) { entry ->
-                    LibraryEntryRow(
-                        entry = entry,
-                        onClick = { entry.media?.id?.let(onOpenAnime) },
-                        onEdit = { editing = entry },
-                    )
-                    Spacer(Modifier.height(9.dp))
+                if (selected == AlStatus.PLANNING) {
+                    val sections = LibraryViewModel.plannedSections(entries)
+                    item { SectionHeader("Já lançados · ${sections.released.size}") }
+                    if (sections.released.isEmpty()) {
+                        item { PlannedSectionEmpty("Nenhum anime já lançado por aqui.") }
+                    }
+                    items(sections.released, key = { "released-${it.id}" }) { entry ->
+                        LibraryEntryItem(
+                            entry = entry,
+                            onClick = { entry.media?.id?.let(onOpenAnime) },
+                            onEdit = { editing = entry },
+                        )
+                    }
+                    item { SectionHeader("Em breve · ${sections.upcoming.size}") }
+                    if (sections.upcoming.isEmpty()) {
+                        item { PlannedSectionEmpty("Nenhum anime em breve por aqui.") }
+                    }
+                    items(sections.upcoming, key = { "upcoming-${it.id}" }) { entry ->
+                        LibraryEntryItem(
+                            entry = entry,
+                            onClick = { entry.media?.id?.let(onOpenAnime) },
+                            onEdit = { editing = entry },
+                        )
+                    }
+                } else {
+                    items(entries, key = { it.id }) { entry ->
+                        LibraryEntryItem(
+                            entry = entry,
+                            onClick = { entry.media?.id?.let(onOpenAnime) },
+                            onEdit = { editing = entry },
+                        )
+                    }
                 }
             }
         }
@@ -395,6 +421,27 @@ private fun ProfileStat(
         Text(value, style = MaterialTheme.typography.titleMedium, color = colors.text)
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
     }
+}
+
+@Composable
+private fun PlannedSectionEmpty(message: String) {
+    val colors = LocalAniColors.current
+    Text(
+        message,
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.textWeak,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun LibraryEntryItem(
+    entry: AlListEntry,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    LibraryEntryRow(entry = entry, onClick = onClick, onEdit = onEdit)
+    Spacer(Modifier.height(9.dp))
 }
 
 @Composable
