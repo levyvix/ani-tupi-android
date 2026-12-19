@@ -52,6 +52,11 @@ class DetailViewModel(
     private val _state = MutableStateFlow(State(title = initialTitle.orEmpty()))
     val state: StateFlow<State> = _state.asStateFlow()
 
+    // Episodes already fetched per plugin, so the list can merge every source and update live.
+    private val episodesBySource = mutableMapOf<String, List<Episode>>()
+    private val episodeErrors = mutableMapOf<String, String>()
+    private val loadingEpisodeSources = mutableSetOf<String>()
+
     val token = container.auth.state
     val history = container.history.state
 
@@ -174,6 +179,8 @@ class DetailViewModel(
                         if (_state.value.selectedSource == null && merged.isNotEmpty()) {
                             selectSource(merged.first())
                         }
+                        // Every discovered source contributes episodes to the merged list.
+                        fresh.forEach { source -> loadEpisodesFor(source) }
                     }
                 }
             } catch (_: Exception) {
@@ -202,49 +209,87 @@ class DetailViewModel(
     ): Boolean = matchesDesiredSeasonTitle(hitTitle, params, desiredSeason)
 
     fun selectSource(source: AnimeSource) {
-        val current = _state.value
-        if (current.selectedSource == source && current.episodes.isNotEmpty()) return
-        _state.value =
-            current.copy(
-                selectedSource = source,
-                episodes = emptyList(),
-                episodesLoading = true,
-                episodesError = null,
-            )
+        _state.value = _state.value.copy(selectedSource = source, episodesError = null)
+        // Rebuild right away so episodes already cached from other sources stay visible,
+        // preferring the newly selected source's URLs where it has the episode.
+        rebuildEpisodes()
+        loadEpisodesFor(source)
+    }
+
+    private fun loadEpisodesFor(source: AnimeSource) {
+        if (source.source in episodesBySource) {
+            rebuildEpisodes()
+            return
+        }
+        if (!loadingEpisodeSources.add(source.source)) return
+        val animeTitle = _state.value.title
         viewModelScope.launch {
-            val episodes =
-                try {
+            try {
+                val episodes =
                     withContext(Dispatchers.IO) {
                         container.anime.episodes(
                             source = source.source,
-                            animeTitle = _state.value.title,
+                            animeTitle = animeTitle,
                             animeUrl = source.url,
                             params = source.params,
                         )
                     }
-                } catch (e: Exception) {
-                    _state.value =
-                        _state.value.copy(
-                            episodesLoading = false,
-                            episodesError = e.message ?: "Não foi possível carregar os episódios",
-                        )
-                    return@launch
-                }
-            if (_state.value.selectedSource != source) return@launch
-            _state.value =
-                _state.value.copy(
-                    episodesLoading = false,
-                    episodes = episodes,
-                    episodesError = if (episodes.isEmpty()) "Nenhum episódio encontrado nesta fonte" else null,
-                )
+                episodesBySource[source.source] = episodes
+                episodeErrors.remove(source.source)
+            } catch (e: Exception) {
+                episodeErrors[source.source] = e.message ?: "Não foi possível carregar os episódios"
+                episodesBySource[source.source] = emptyList()
+            } finally {
+                loadingEpisodeSources.remove(source.source)
+            }
+            rebuildEpisodes()
         }
     }
 
+    /**
+     * Merges episodes from every loaded source. The selected source has priority for
+     * URLs/titles, and sources with fewer episodes no longer truncate the list: the
+     * union is shown (e.g. 11 episodes from AnimeFire even if SushiAnimes only has 8).
+     */
+    private fun rebuildEpisodes() {
+        val s = _state.value
+        val orderedSources =
+            buildList {
+                s.selectedSource?.let { add(it.source) }
+                s.sources.forEach { add(it.source) }
+            }.distinct()
+        val merged = mergeEpisodes(orderedSources, episodesBySource)
+        val loading = loadingEpisodeSources.isNotEmpty()
+        val errors = orderedSources.mapNotNull { episodeErrors[it] }
+        val error =
+            when {
+                merged.isEmpty() && !loading && errors.isNotEmpty() -> errors.first()
+                merged.isEmpty() && !loading && s.selectedSource != null -> "Nenhum episódio encontrado nas fontes"
+                else -> null
+            }
+        _state.value =
+            _state.value.copy(
+                episodes = merged,
+                episodesLoading = loading,
+                episodesError = error,
+            )
+    }
+
     fun reloadEpisodes() {
-        _state.value.selectedSource?.let { source ->
-            _state.value = _state.value.copy(selectedSource = null)
-            selectSource(source)
+        episodesBySource.clear()
+        episodeErrors.clear()
+        val s = _state.value
+        val toLoad =
+            buildList {
+                s.selectedSource?.let { add(it) }
+                addAll(s.sources)
+            }.distinctBy { it.source }
+        _state.value = s.copy(episodes = emptyList(), episodesError = null)
+        if (toLoad.isEmpty()) {
+            _state.value = _state.value.copy(episodesLoading = false)
+            return
         }
+        toLoad.forEach { loadEpisodesFor(it) }
     }
 
     fun playEpisode(episode: Episode) {
@@ -335,6 +380,7 @@ class DetailViewModel(
         val source = s.selectedSource ?: return
         if (episode.number in s.downloading) return
         _state.value = s.copy(downloading = s.downloading + episode.number)
+        val episodeSource = episode.source.ifBlank { source.source }
         viewModelScope.launch {
             val result =
                 DownloadActions.enqueueEpisode(
@@ -342,7 +388,7 @@ class DetailViewModel(
                     container = container,
                     animeTitle = s.title,
                     animeUrl = source.url,
-                    source = source.source,
+                    source = episodeSource,
                     episodeUrl = episode.url,
                     episodeNumber = episode.number,
                     episodeTitle = episode.title,
@@ -420,6 +466,25 @@ class DetailViewModel(
     }
 
     companion object {
+        /**
+         * Episode list union across sources. [orderedSources] is the priority order
+         * (selected source first): for each episode number the first source that has
+         * it provides the URL/title. Sources with fewer episodes never truncate the list.
+         */
+        fun mergeEpisodes(
+            orderedSources: List<String>,
+            episodesBySource: Map<String, List<Episode>>,
+        ): List<Episode> {
+            val merged = sortedMapOf<Pair<Int, Int>, Episode>(compareBy({ it.first }, { it.second }))
+            for (sourceName in orderedSources) {
+                val list = episodesBySource[sourceName] ?: continue
+                for (episode in list) {
+                    merged.putIfAbsent(episode.season to episode.number, episode)
+                }
+            }
+            return merged.values.toList()
+        }
+
         /**
          * A source is compatible with a season-specific anime (e.g. "3rd Season")
          * when its title or `season` param points to the same season. Non-season

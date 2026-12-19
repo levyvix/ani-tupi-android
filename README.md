@@ -7,7 +7,7 @@ busca em todas as fontes, episódios, player HLS, downloads offline, monitor de 
 
 - **Início** — animes em alta, temporada atual e em lançamento (AniList), além de "Continuar assistindo" com o histórico local.
 - **Busca** — consulta as 11 fontes em paralelo e o catálogo do AniList; os resultados aparecem **dinamicamente conforme cada fonte responde** (sem esperar a mais lenta), agrupados por título normalizado com um chip por fonte.
-- **Detalhes** — banner, capa, título (romaji/inglês), nota, episódios, duração, fãs, gêneros, sinopse, relacionados, seletor de fontes (uma entrada por plugin) e lista de episódios.
+- **Detalhes** — banner, capa, título (romaji/inglês), nota, duração, fãs, gêneros, sinopse, relacionados, seletor de fontes (uma entrada por plugin) e **lista de episódios mesclada de todas as fontes**: cada fonte contribui com o que tem disponível (ex.: se uma só tem 8 episódios e outra já tem 11, aparecem os 11), atualizando conforme as fontes respondem, com fallback automático para a fonte que tiver cada episódio. A fonte selecionada tem prioridade para os episódios que possui, e a página oferece **"Continuar EP N"** usando o maior progresso entre histórico local e AniList.
 - **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, **velocidade de reprodução de 1x a 2,5x (1x padrão)**, **botão "Pular intro +80s"**, tela cheia imersiva com controles que se ocultam sozinhos, atualização automática de histórico e progresso no AniList.
 - **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, edição de status, progresso e nota, remoção de entradas.
 - **Downloads offline** — fila com progresso, pausa/retomada, remoção, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`).
@@ -87,7 +87,9 @@ GPL-3.0, em linha com o projeto ani-tupi original.
 
 ## Releases automáticas
 
-Todo push em `main` (ou execução manual em **Actions → Release APK**) roda os testes, compila o APK debug e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
+Todo push em `main` (ou execução manual em **Actions → Release APK**) roda lint/testes, compila o APK release assinado e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
+
+As notas de cada release são geradas por `scripts/release_notes.py`: listam as **pull requests mescladas** desde a release anterior (título, número, autor e link), os commits diretos que não vieram de PR e o link de comparação entre as duas versões, para o usuário ver exatamente o que mudou antes de atualizar.
 
 O APK também fica disponível como artefato do workflow. Para instalar no celular, baixe o APK da release mais recente e permita a instalação de fontes desconhecidas.
 

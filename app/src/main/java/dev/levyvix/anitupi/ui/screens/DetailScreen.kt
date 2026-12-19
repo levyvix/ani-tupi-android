@@ -291,6 +291,12 @@ fun DetailScreen(
                     items(state.episodes, key = { "${it.season}-${it.number}-${it.url}" }) { episode ->
                         EpisodeRow(
                             episode = episode,
+                            sourceLabel =
+                                if (episode.source != source?.source) {
+                                    pluginNames[episode.source] ?: episode.source
+                                } else {
+                                    null
+                                },
                             watched = episode.number <= anilistProgress || localWatched.contains(episode.number),
                             downloading = episode.number in state.downloading,
                             onPlay = {
@@ -559,6 +565,7 @@ private fun formatCompact(value: Int): String =
 @Composable
 private fun EpisodeRow(
     episode: Episode,
+    sourceLabel: String?,
     watched: Boolean,
     downloading: Boolean,
     onPlay: () -> Unit,
@@ -607,6 +614,7 @@ private fun EpisodeRow(
             Text(
                 buildString {
                     append("Temporada ${episode.season}")
+                    if (sourceLabel != null) append(" · $sourceLabel")
                     if (watched) append(" · assistido")
                 },
                 style = MaterialTheme.typography.labelSmall,

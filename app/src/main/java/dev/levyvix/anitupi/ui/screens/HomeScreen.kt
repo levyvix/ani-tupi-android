@@ -134,7 +134,11 @@ fun HomeScreen(
             item {
                 HairlineCard(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenSettings,
+                    onClick = {
+                        if (updateState is dev.levyvix.anitupi.data.update.UpdateState.Available) {
+                            onOpenSettings()
+                        }
+                    },
                     contentPadding = 12.dp,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

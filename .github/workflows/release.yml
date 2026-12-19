@@ -78,17 +78,37 @@ jobs:
           path: ${{ steps.version.outputs.apk }}
           if-no-files-found: error
 
+      - name: Generate release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/release_notes.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "${{ steps.version.outputs.tag }}" \
+            --sha "$GITHUB_SHA" \
+            --base-url "${{ github.server_url }}" \
+            --output "$RUNNER_TEMP/changes.md"
+          cat > "$RUNNER_TEMP/body.md" <<'HEADER'
+          APK do ani-tupi para Android, assinado com a chave de release do projeto e gerado automaticamente a partir do commit `${{ github.sha }}`.
+
+          **Instalação no celular**
+          1. Baixe o arquivo `${{ steps.version.outputs.apk }}` abaixo.
+          2. Ao abrir, permita a instalação de apps desta fonte quando o Android pedir.
+          3. Instale e abra o ani-tupi. Para atualizar, use **Ajustes → Atualizações** no app ou instale o APK novo por cima: a conta AniList, o histórico e os downloads são preservados.
+
+          HEADER
+          cat "$RUNNER_TEMP/changes.md" >> "$RUNNER_TEMP/body.md"
+          {
+            echo "body<<RELEASE_BODY_EOF"
+            cat "$RUNNER_TEMP/body.md"
+            echo "RELEASE_BODY_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: ani-tupi Android ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
           files: ${{ steps.version.outputs.apk }}
-          body: |
-            APK do ani-tupi para Android, assinado com a chave de release do projeto e gerado automaticamente a partir do commit `${{ github.sha }}`.
-
-            **Instalação no celular**
-            1. Baixe o arquivo `${{ steps.version.outputs.apk }}` abaixo.
-            2. Ao abrir, permita a instalação de apps desta fonte quando o Android pedir.
-            3. Instale e abra o ani-tupi. Para atualizar, use **Ajustes → Atualizações** no app ou instale o APK novo por cima: a conta AniList, o histórico e os downloads são preservados.
+          body: ${{ steps.notes.outputs.body }}

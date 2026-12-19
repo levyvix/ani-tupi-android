@@ -5,6 +5,7 @@ import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.model.SearchRanking
 import dev.levyvix.anitupi.data.model.TextUtils
@@ -97,6 +98,28 @@ class CoreLogicTest {
                 "test",
             )
         assertEquals(listOf(2), episodes.map { it.number })
+    }
+
+    @Test
+    fun mergesEpisodesFromEverySourceWithoutTruncating() {
+        fun eps(
+            source: String,
+            count: Int,
+        ) = (1..count).map { n ->
+            Episode(number = n, title = "Ep $n", url = "https://$source/$n", source = source)
+        }
+        val bySource = mapOf("sushi" to eps("sushi", 8), "fire" to eps("fire", 11), "tube" to eps("tube", 11))
+        // Selected source (sushi) has priority where it has the episode...
+        val withSushiFirst = DetailViewModel.mergeEpisodes(listOf("sushi", "fire", "tube"), bySource)
+        assertEquals((1..11).toList(), withSushiFirst.map { it.number })
+        assertEquals("sushi", withSushiFirst.first { it.number == 5 }.source)
+        assertEquals("fire", withSushiFirst.first { it.number == 10 }.source)
+        // ...and switching the preferred source changes URLs without losing episodes.
+        val withFireFirst = DetailViewModel.mergeEpisodes(listOf("fire", "sushi", "tube"), bySource)
+        assertEquals((1..11).toList(), withFireFirst.map { it.number })
+        assertTrue(withFireFirst.all { it.source == "fire" })
+        // Unknown/missing sources are ignored.
+        assertEquals(8, DetailViewModel.mergeEpisodes(listOf("sushi", "missing"), bySource).size)
     }
 
     @Test

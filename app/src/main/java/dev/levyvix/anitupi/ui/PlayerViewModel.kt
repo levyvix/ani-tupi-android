@@ -81,7 +81,8 @@ class PlayerViewModel(
                         listOf(PlayerSource(episode.url))
                     } else {
                         withContext(Dispatchers.IO) {
-                            container.anime.playerSources(request.source, episode.url).map { source ->
+                            val extractionSource = episode.source.ifBlank { request.source }
+                            container.anime.playerSources(extractionSource, episode.url).map { source ->
                                 if (source.mimeType != null || source.url.contains("m3u8")) {
                                     source
                                 } else {
