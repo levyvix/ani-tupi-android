@@ -351,6 +351,20 @@ class LibraryViewModel(
     fun clearMessage() {
         _message.value = null
     }
+
+    data class PlannedSections(
+        val released: List<AlListEntry>,
+        val upcoming: List<AlListEntry>,
+    )
+
+    companion object {
+        private const val NOT_YET_RELEASED = "NOT_YET_RELEASED"
+
+        fun plannedSections(entries: List<AlListEntry>): PlannedSections {
+            val (upcoming, released) = entries.partition { it.media?.status == NOT_YET_RELEASED }
+            return PlannedSections(released = released, upcoming = upcoming)
+        }
+    }
 }
 
 @UnstableApi
