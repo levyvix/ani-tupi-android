@@ -117,13 +117,22 @@ class CoreLogicTest {
     }
 
     @Test
-    fun listsAiringAnimesWhereUserIsBehind() {
+    fun listsNewEpisodesWithCliRules() {
+        val now =
+            java.time.LocalDate
+                .of(2026, 12, 19)
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toEpochSecond() + 12 * 3600
+
         fun entry(
             id: Int,
             status: String,
             progress: Int,
             mediaStatus: String,
             nextEp: Int?,
+            airingAt: Long? = null,
+            episodes: Int? = null,
+            endDate: dev.levyvix.anitupi.data.anilist.AlFuzzyDate? = null,
         ) = dev.levyvix.anitupi.data.anilist.AlListEntry(
             id = id,
             status = status,
@@ -135,24 +144,71 @@ class CoreLogicTest {
                         dev.levyvix.anitupi.data.anilist
                             .AlTitle(romaji = "Anime $id"),
                     status = mediaStatus,
-                    nextAiringEpisode = nextEp?.let { AlAiring(episode = it) },
+                    episodes = episodes,
+                    endDate = endDate,
+                    nextAiringEpisode =
+                        nextEp?.let {
+                            AlAiring(episode = it, airingAt = airingAt)
+                        },
                 ),
         )
         val entries =
             listOf(
-                entry(1, "CURRENT", progress = 25, mediaStatus = "RELEASING", nextEp = 26), // caught up
-                entry(2, "CURRENT", progress = 22, mediaStatus = "RELEASING", nextEp = 26), // 3 behind (aired 25)
-                entry(3, "CURRENT", progress = 10, mediaStatus = "RELEASING", nextEp = 15), // 4 behind (aired 14)
-                entry(4, "CURRENT", progress = 0, mediaStatus = "FINISHED", nextEp = null), // not airing
-                entry(5, "PLANNING", progress = 0, mediaStatus = "RELEASING", nextEp = 5), // not watching
-                entry(6, "CURRENT", progress = 11, mediaStatus = "RELEASING", nextEp = 12), // caught up
-            ).map { it.copy(media = it.media?.copy(episodes = if (it.status == "CURRENT" && it.media?.status == "FINISHED") 12 else null)) }
-        val behind = HomeViewModel.behindAnimes(entries)
-        assertEquals(listOf(3, 2), behind.map { it.entry.media?.id })
-        assertEquals(listOf(4, 3), behind.map { it.behind })
-        assertEquals(25, behind[1].aired)
-        assertEquals(22, behind[1].watched)
-        assertEquals(emptyList<HomeViewModel.BehindAnime>(), HomeViewModel.behindAnimes(emptyList()))
+                // Em lançamento, em dia (aired 10, watched 10): aparece como "Em dia".
+                entry(1, "CURRENT", 10, "RELEASING", nextEp = 11, airingAt = now + 3600),
+                // Em lançamento, 2 atrasado (aired 10, watched 8).
+                entry(2, "CURRENT", 8, "RELEASING", nextEp = 11, airingAt = now + 7200),
+                // Próximo episódio já passou do horário: fora (AniList logo atualiza).
+                entry(3, "CURRENT", 9, "RELEASING", nextEp = 11, airingAt = now - 10),
+                // Em hiato/mais de 90 dias para o próximo episódio: fora, igual ao CLI.
+                entry(4, "CURRENT", 9, "RELEASING", nextEp = 11, airingAt = now + 100 * 86400),
+                // Caso Tougen Anki: finalizado ontem, 12 eps, viu 11 -> 1 atrasado no grace period.
+                entry(
+                    5,
+                    "CURRENT",
+                    11,
+                    "FINISHED",
+                    nextEp = null,
+                    episodes = 12,
+                    endDate =
+                        dev.levyvix.anitupi.data.anilist
+                            .AlFuzzyDate(2026, 12, 18),
+                ),
+                // Finalizado há mais de 60 dias: fora.
+                entry(
+                    6,
+                    "CURRENT",
+                    0,
+                    "FINISHED",
+                    nextEp = null,
+                    episodes = 12,
+                    endDate =
+                        dev.levyvix.anitupi.data.anilist
+                            .AlFuzzyDate(2025, 1, 1),
+                ),
+                // Finalizado e completo: fora.
+                entry(
+                    7,
+                    "CURRENT",
+                    12,
+                    "FINISHED",
+                    nextEp = null,
+                    episodes = 12,
+                    endDate =
+                        dev.levyvix.anitupi.data.anilist
+                            .AlFuzzyDate(2026, 12, 18),
+                ),
+                // Planejado: fora.
+                entry(8, "PLANNING", 0, "RELEASING", nextEp = 5, airingAt = now + 3600),
+            )
+        val result = HomeViewModel.newEpisodeAnimes(entries, now)
+        // Em dia (id 1) fica de fora; só atrasados aparecem.
+        assertEquals(listOf(2, 5), result.map { it.entry.media?.id })
+        assertEquals(listOf(2, 1), result.map { it.behind })
+        assertEquals(listOf(false, true), result.map { it.finished })
+        assertEquals(10, result[0].aired)
+        assertEquals(8, result[0].watched)
+        assertEquals(emptyList<HomeViewModel.NewEpisodeAnime>(), HomeViewModel.newEpisodeAnimes(emptyList(), now))
     }
 
     @Test

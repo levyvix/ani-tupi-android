@@ -69,9 +69,9 @@ fun HomeScreen(
     val updateState by viewModel.updateState.collectAsState()
     val lists by viewModel.lists.collectAsState()
     val colors = LocalAniColors.current
-    val behindAnimes =
+    val newEpisodes =
         remember(lists) {
-            HomeViewModel.behindAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
+            HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
         }
 
     LazyColumn(
@@ -185,7 +185,7 @@ fun HomeScreen(
             }
         }
 
-        if (token != null && behindAnimes.isNotEmpty()) {
+        if (token != null && newEpisodes.isNotEmpty()) {
             item {
                 SectionHeader(
                     title = "Novos episódios",
@@ -195,8 +195,8 @@ fun HomeScreen(
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(behindAnimes.take(12), key = { "behind-${it.entry.id}" }) { item ->
-                        BehindCard(
+                    items(newEpisodes.take(12), key = { "new-ep-${it.entry.id}" }) { item ->
+                        NewEpisodeCard(
                             item = item,
                             onClick = {
                                 item.entry.media
@@ -340,14 +340,14 @@ private fun AlMedia.nextEpisodeLabel(): String {
 }
 
 @Composable
-private fun BehindCard(
-    item: HomeViewModel.BehindAnime,
+private fun NewEpisodeCard(
+    item: HomeViewModel.NewEpisodeAnime,
     onClick: () -> Unit,
 ) {
     val colors = LocalAniColors.current
     val media = item.entry.media ?: return
     HairlineCard(
-        modifier = Modifier.width(278.dp),
+        modifier = Modifier.width(282.dp),
         onClick = onClick,
         contentPadding = 10.dp,
     ) {
@@ -366,10 +366,18 @@ private fun BehindCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
+                val statusText =
+                    if (item.finished) {
+                        "Finalizado · você viu ${item.watched} de ${item.aired}"
+                    } else {
+                        "Você viu EP ${item.watched} · já saiu EP ${item.aired}"
+                    }
                 Text(
-                    "Você viu EP ${item.watched} · já saiu EP ${item.aired}",
+                    statusText,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textWeak,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(7.dp))
                 Pill(

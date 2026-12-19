@@ -35,6 +35,7 @@ class AniListClient(
         isAdult
         siteUrl
         nextAiringEpisode { episode airingAt timeUntilAiring }
+        endDate { year month day }
         studios { nodes { name } }
         """.trimIndent()
 
