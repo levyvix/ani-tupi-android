@@ -32,6 +32,13 @@ data class AlAiring(
 )
 
 @Serializable
+data class AlFuzzyDate(
+    val year: Int? = null,
+    val month: Int? = null,
+    val day: Int? = null,
+)
+
+@Serializable
 data class AlName(
     val name: String? = null,
 )
@@ -91,6 +98,7 @@ data class AlMedia(
     val genres: List<String>? = null,
     val isAdult: Boolean? = null,
     val nextAiringEpisode: AlAiring? = null,
+    val endDate: AlFuzzyDate? = null,
     val siteUrl: String? = null,
     val studios: AlStudios? = null,
     val mediaListEntry: AlListEntry? = null,

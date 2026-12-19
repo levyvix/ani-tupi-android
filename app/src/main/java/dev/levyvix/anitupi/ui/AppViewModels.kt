@@ -52,10 +52,13 @@ class HomeViewModel(
     val lists: StateFlow<Map<AlStatus, List<AlListEntry>>> = container.anilistRepo.lists
     val listsLoading: StateFlow<Boolean> = container.anilistRepo.loading
 
-    data class BehindAnime(
+    data class NewEpisodeAnime(
         val entry: AlListEntry,
+        val nextEpisode: Int,
         val aired: Int,
         val watched: Int,
+        val airingAt: Long?,
+        val finished: Boolean,
     ) {
         val behind: Int get() = (aired - watched).coerceAtLeast(0)
     }
@@ -66,23 +69,70 @@ class HomeViewModel(
     }
 
     companion object {
+        private const val NINETY_DAYS_SECONDS = 90L * 24 * 60 * 60
+        private const val FINISHED_GRACE_DAYS = 60L
+        private const val SECONDS_PER_DAY = 24L * 60 * 60
+
         /**
-         * "Novos episódios" do ani-tupi: animes em lançamento na lista Assistindo
-         * do AniList com episódios já exibidos que o usuário ainda não assistiu,
-         * ordenados do mais atrasado para o menos atrasado.
+         * "Novos episódios" igual à aba do CLI: animes da lista Assistindo com o
+         * próximo episódio agendado para os próximos 90 dias (em dia ou atrasados)
+         * e animes finalizados há menos de 60 dias que ainda não foram completados.
+         * Ordena do mais atrasado para o menos atrasado; empates pelo próximo a sair.
          */
-        fun behindAnimes(entries: List<AlListEntry>): List<BehindAnime> =
+        fun newEpisodeAnimes(
+            entries: List<AlListEntry>,
+            nowSeconds: Long = System.currentTimeMillis() / 1000,
+        ): List<NewEpisodeAnime> =
             entries
-                .filter { it.status == AlStatus.CURRENT.raw && it.media?.status == "RELEASING" }
+                .filter { it.status == AlStatus.CURRENT.raw }
                 .mapNotNull { entry ->
                     val media = entry.media ?: return@mapNotNull null
-                    val aired =
-                        dev.levyvix.anitupi.airing.AiringWorker
-                            .airedEpisodes(media)
                     val watched = entry.progress ?: 0
-                    if (aired > watched) BehindAnime(entry, aired, watched) else null
+                    val next = media.nextAiringEpisode
+                    if (media.status == "RELEASING" && next != null) {
+                        val airingAt = next.airingAt ?: return@mapNotNull null
+                        if (airingAt <= nowSeconds || airingAt >= nowSeconds + NINETY_DAYS_SECONDS) {
+                            return@mapNotNull null
+                        }
+                        val nextEpisode = next.episode ?: return@mapNotNull null
+                        if (nextEpisode <= 0) return@mapNotNull null
+                        val aired = (nextEpisode - 1).coerceAtLeast(0)
+                        NewEpisodeAnime(
+                            entry = entry,
+                            nextEpisode = nextEpisode,
+                            aired = aired,
+                            watched = watched,
+                            airingAt = airingAt,
+                            finished = false,
+                        )
+                    } else if (media.status == "FINISHED") {
+                        val total = media.episodes ?: return@mapNotNull null
+                        if (watched >= total) return@mapNotNull null
+                        val endDate = media.endDate ?: return@mapNotNull null
+                        val year = endDate.year ?: return@mapNotNull null
+                        val endEpoch =
+                            runCatching {
+                                java.time.LocalDate
+                                    .of(year, endDate.month ?: 1, endDate.day ?: 1)
+                                    .atStartOfDay(java.time.ZoneOffset.UTC)
+                                    .toEpochSecond()
+                            }.getOrNull() ?: return@mapNotNull null
+                        val daysSinceEnd = (nowSeconds - endEpoch) / SECONDS_PER_DAY
+                        if (daysSinceEnd >= FINISHED_GRACE_DAYS) return@mapNotNull null
+                        NewEpisodeAnime(
+                            entry = entry,
+                            nextEpisode = total,
+                            aired = total,
+                            watched = watched,
+                            airingAt = null,
+                            finished = true,
+                        )
+                    } else {
+                        null
+                    }
                 }.sortedWith(
-                    compareByDescending<BehindAnime> { it.behind }
+                    compareByDescending<NewEpisodeAnime> { it.behind }
+                        .thenBy { it.airingAt ?: Long.MAX_VALUE }
                         .thenBy {
                             it.entry.media
                                 ?.displayTitle

@@ -69,9 +69,9 @@ fun HomeScreen(
     val updateState by viewModel.updateState.collectAsState()
     val lists by viewModel.lists.collectAsState()
     val colors = LocalAniColors.current
-    val behindAnimes =
+    val newEpisodes =
         remember(lists) {
-            HomeViewModel.behindAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
+            HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
         }
 
     LazyColumn(
@@ -185,7 +185,7 @@ fun HomeScreen(
             }
         }
 
-        if (token != null && behindAnimes.isNotEmpty()) {
+        if (token != null && newEpisodes.isNotEmpty()) {
             item {
                 SectionHeader(
                     title = "Novos episódios",
@@ -195,8 +195,8 @@ fun HomeScreen(
             }
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(behindAnimes.take(12), key = { "behind-${it.entry.id}" }) { item ->
-                        BehindCard(
+                    items(newEpisodes.take(12), key = { "new-ep-${it.entry.id}" }) { item ->
+                        NewEpisodeCard(
                             item = item,
                             onClick = {
                                 item.entry.media
@@ -340,14 +340,14 @@ private fun AlMedia.nextEpisodeLabel(): String {
 }
 
 @Composable
-private fun BehindCard(
-    item: HomeViewModel.BehindAnime,
+private fun NewEpisodeCard(
+    item: HomeViewModel.NewEpisodeAnime,
     onClick: () -> Unit,
 ) {
     val colors = LocalAniColors.current
     val media = item.entry.media ?: return
     HairlineCard(
-        modifier = Modifier.width(278.dp),
+        modifier = Modifier.width(282.dp),
         onClick = onClick,
         contentPadding = 10.dp,
     ) {
@@ -366,20 +366,49 @@ private fun BehindCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
+                val statusText =
+                    when {
+                        item.finished -> "Finalizado · você viu ${item.watched} de ${item.aired}"
+                        item.behind > 0 -> "Você viu EP ${item.watched} · já saiu EP ${item.aired}"
+                        else ->
+                            "Próximo EP ${item.nextEpisode} ${timeUntilAiring(item.airingAt)} · você viu ${item.watched}"
+                    }
                 Text(
-                    "Você viu EP ${item.watched} · já saiu EP ${item.aired}",
+                    statusText,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textWeak,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(7.dp))
-                Pill(
-                    text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
-                    color = colors.onAccent,
-                    background = colors.accent,
-                    border = null,
-                )
+                if (item.behind > 0) {
+                    Pill(
+                        text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
+                        color = colors.onAccent,
+                        background = colors.accent,
+                        border = null,
+                    )
+                } else {
+                    Pill(
+                        text = "Em dia",
+                        color = colors.teal,
+                    )
+                }
             }
         }
+    }
+}
+
+private fun timeUntilAiring(airingAt: Long?): String {
+    if (airingAt == null) return "em breve"
+    val seconds = (airingAt - System.currentTimeMillis() / 1000).coerceAtLeast(0)
+    val days = seconds / 86400
+    val hours = (seconds % 86400) / 3600
+    val minutes = (seconds % 3600) / 60
+    return when {
+        days > 0 -> "sai em ${days}d ${hours}h"
+        hours > 0 -> "sai em ${hours}h ${minutes}m"
+        else -> "sai em ${minutes}m"
     }
 }
 
