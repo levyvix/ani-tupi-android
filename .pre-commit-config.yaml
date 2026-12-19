@@ -1,0 +1,40 @@
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.(png|jpg|jpeg|webp|apk)$
+      - id: end-of-file-fixer
+        exclude: \.(png|jpg|jpeg|webp|apk)$
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2000"]
+
+  - repo: local
+    hooks:
+      - id: ktlint-format
+        name: ktlint format
+        entry: ./scripts/gradlew.sh :app:ktlintFormat --console=plain -q
+        language: system
+        files: '\.(kt|kts)$'
+        pass_filenames: false
+        require_serial: true
+
+      - id: ktlint-check
+        name: ktlint check (lint)
+        entry: ./scripts/gradlew.sh :app:ktlintCheck --console=plain -q
+        language: system
+        files: '\.(kt|kts)$|^gradle/|^\.editorconfig$'
+        pass_filenames: false
+        require_serial: true
+
+      - id: unit-tests
+        name: unit tests
+        entry: ./scripts/gradlew.sh :app:testDebugUnitTest --console=plain -q
+        language: system
+        files: '\.(kt|kts)$|^gradle/|^VERSION$'
+        pass_filenames: false
+        require_serial: true

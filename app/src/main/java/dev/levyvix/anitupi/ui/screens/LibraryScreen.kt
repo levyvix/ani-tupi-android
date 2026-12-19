@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,13 +85,14 @@ fun LibraryScreen(
     val colors = LocalAniColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    val authLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.getStringExtra(AniListAuthActivity.EXTRA_TOKEN)?.let(viewModel::login)
+    val authLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                result.data?.getStringExtra(AniListAuthActivity.EXTRA_TOKEN)?.let(viewModel::login)
+            }
         }
-    }
 
     LaunchedEffect(token?.accessToken) {
         if (token != null) viewModel.refresh()
@@ -361,7 +361,10 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun ProfileStat(label: String, value: String) {
+private fun ProfileStat(
+    label: String,
+    value: String,
+) {
     val colors = LocalAniColors.current
     Column {
         Text(value, style = MaterialTheme.typography.titleMedium, color = colors.text)
@@ -370,7 +373,11 @@ private fun ProfileStat(label: String, value: String) {
 }
 
 @Composable
-private fun LibraryEntryRow(entry: AlListEntry, onClick: () -> Unit, onEdit: () -> Unit) {
+private fun LibraryEntryRow(
+    entry: AlListEntry,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+) {
     val colors = LocalAniColors.current
     val media = entry.media ?: return
     val total = media.episodes
@@ -412,11 +419,18 @@ private fun LibraryEntryRow(entry: AlListEntry, onClick: () -> Unit, onEdit: () 
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
-                    Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.border),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.border),
                 ) {
-                    val fraction = if (total != null && total > 0) {
-                        ((entry.progress ?: 0).toFloat() / total).coerceIn(0f, 1f)
-                    } else 0f
+                    val fraction =
+                        if (total != null && total > 0) {
+                            ((entry.progress ?: 0).toFloat() / total).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                     Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
                 }
             }
@@ -469,8 +483,7 @@ private fun LibraryEditDialog(
                                 .clickable {
                                     status = option
                                     if (option == AlStatus.COMPLETED && total > 0) progress = total
-                                }
-                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                                }.padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 option.label,

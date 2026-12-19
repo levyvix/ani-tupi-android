@@ -23,27 +23,35 @@ class AnRollPlugin : ScraperPlugin {
     private val titleDubHdRegex = Regex("""^(DUB|LEG)HD""")
     private val titleYearRegex = Regex("""\s*\d{4}$""")
     private val titleLegRegex = Regex("""\s*\(?Legendado\)?\s*$""", RegexOption.IGNORE_CASE)
-    private val episodeNumberRegex = Regex(
-        """(?:epis[oó]dio|ep\.?)[\s-]*(\d+)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val episodePathRegex = Regex(
-        """-(?:episodio|filler)-(\d+)(?:-\d+)?/?$""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val episodeNumberRegex =
+        Regex(
+            """(?:epis[oó]dio|ep\.?)[\s-]*(\d+)""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val episodePathRegex =
+        Regex(
+            """-(?:episodio|filler)-(\d+)(?:-\d+)?/?$""",
+            RegexOption.IGNORE_CASE,
+        )
     private val firstEpisodeHrefRegex = Regex("""/\d+/?$""")
     private val sidebarEpisodeRegex = Regex("""https://(?:anroll\.io|anroll\.cc)/\d+/?$""")
 
     private fun urlPath(url: String): String =
         try {
-            java.net.URI(url).path.orEmpty()
+            java.net
+                .URI(url)
+                .path
+                .orEmpty()
         } catch (_: Exception) {
             ""
         }
 
     private fun hostname(url: String): String? =
         try {
-            java.net.URI(url).host?.lowercase(Locale.ROOT)
+            java.net
+                .URI(url)
+                .host
+                ?.lowercase(Locale.ROOT)
         } catch (_: Exception) {
             null
         }
@@ -56,7 +64,10 @@ class AnRollPlugin : ScraperPlugin {
         return null
     }
 
-    private fun belongsToAnime(href: String, animeSlug: String?): Boolean {
+    private fun belongsToAnime(
+        href: String,
+        animeSlug: String?,
+    ): Boolean {
         if (animeSlug.isNullOrEmpty()) return true
         val path = urlPath(href)
         if (!path.startsWith("/episodios/")) return true
@@ -74,12 +85,14 @@ class AnRollPlugin : ScraperPlugin {
             val soup = Jsoup.parse(html)
 
             val cards = soup.select("article.anime-card")
-            val links: List<Element?> = if (cards.isNotEmpty()) {
-                cards.map { card -> card.selectFirst("a[href]") }
-            } else {
-                soup.select("div.title a[href]")
-                    .filter { it.attr("href").contains("/animes/") }
-            }
+            val links: List<Element?> =
+                if (cards.isNotEmpty()) {
+                    cards.map { card -> card.selectFirst("a[href]") }
+                } else {
+                    soup
+                        .select("div.title a[href]")
+                        .filter { it.attr("href").contains("/animes/") }
+                }
 
             val seen = mutableSetOf<String>()
             for (a in links) {
@@ -89,11 +102,12 @@ class AnRollPlugin : ScraperPlugin {
                 if (href in seen) continue
                 seen.add(href)
                 val img = a.selectFirst("img")
-                var title = if (img != null) {
-                    img.attr("alt").trim()
-                } else {
-                    a.text().trim()
-                }
+                var title =
+                    if (img != null) {
+                        img.attr("alt").trim()
+                    } else {
+                        a.text().trim()
+                    }
                 title = titleDubHdRegex.replace(title, "").trim()
                 title = titleYearRegex.replace(title, "").trim()
                 title = titleLegRegex.replace(title, "").trim()
@@ -111,8 +125,8 @@ class AnRollPlugin : ScraperPlugin {
         anime: String,
         url: String,
         params: Map<String, String>?,
-    ): List<ScrapedEpisodes> {
-        return try {
+    ): List<ScrapedEpisodes> =
+        try {
             val html = Http.getText(url, headers = headers)
             val soup = Jsoup.parse(html)
             val slug = animeSlug(url)
@@ -121,8 +135,9 @@ class AnRollPlugin : ScraperPlugin {
             for (anchor in soup.select("a.ep-text-item[href], .episodes a[href]")) {
                 val rawHref = anchor.attr("href")
                 val isTabLink = anchor.hasClass("ep-text-item") && rawHref.isNotEmpty()
-                val isEpisodeListLink = rawHref.contains("/episodios/") &&
-                    anchor.parents().any { it.hasClass("episodes") }
+                val isEpisodeListLink =
+                    rawHref.contains("/episodios/") &&
+                        anchor.parents().any { it.hasClass("episodes") }
                 if (!isTabLink && !isEpisodeListLink) continue
 
                 val href = PluginKit.absolutize(baseUrl, rawHref)
@@ -163,7 +178,6 @@ class AnRollPlugin : ScraperPlugin {
         } catch (_: Exception) {
             emptyList()
         }
-    }
 
     private fun findFirstEpisodeUrl(soup: Document): String? {
         for (anchor in soup.select("a[href]")) {
@@ -180,8 +194,9 @@ class AnRollPlugin : ScraperPlugin {
         val html = Http.getText(firstEpUrl, headers = headers)
         val soup = Jsoup.parse(html)
 
-        val sidebar = soup.selectFirst(".ep-list-box")
-            ?: return emptyList<String>() to emptyList<String>()
+        val sidebar =
+            soup.selectFirst(".ep-list-box")
+                ?: return emptyList<String>() to emptyList<String>()
         val titles = mutableListOf<String>()
         val urls = mutableListOf<String>()
         val seen = mutableSetOf<String>()
@@ -193,18 +208,22 @@ class AnRollPlugin : ScraperPlugin {
             val dataEp = anchor.attr("data-ep")
             val epNum = if (dataEp.isNotEmpty()) dataEp else (urls.size + 1).toString()
             val number = epNum.trim().toIntOrNull()
-            val label = if (number != null) {
-                "Ep.${number.toString().padStart(3, '0')}"
-            } else {
-                "Ep.${(urls.size + 1).toString().padStart(3, '0')}"
-            }
+            val label =
+                if (number != null) {
+                    "Ep.${number.toString().padStart(3, '0')}"
+                } else {
+                    "Ep.${(urls.size + 1).toString().padStart(3, '0')}"
+                }
             titles.add(label)
             urls.add(href)
         }
         return titles to urls
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         if (hostname(url) == hostname(baseUrl)) {
             searchDooplayPlayerSrc(url, container)
             if (container.isNotEmpty()) return
@@ -217,7 +236,10 @@ class AnRollPlugin : ScraperPlugin {
         throw PluginException("AnRoll: anidrive player requires a browser session")
     }
 
-    private fun searchDooplayPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    private fun searchDooplayPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         val html = Http.getText(url, headers = headers)
         val soup = Jsoup.parse(html)
         val options = soup.select("#playeroptionsul li.dooplay_player_option")
@@ -226,49 +248,63 @@ class AnRollPlugin : ScraperPlugin {
             val postId = option.attr("data-post")
             val playerType = option.attr("data-type")
             val sourceNumber = option.attr("data-nume")
-            if (!(postId.isNotEmpty() && postId.all { it.isDigit() } &&
-                    playerType.isNotEmpty() &&
-                    sourceNumber.isNotEmpty() && sourceNumber.all { it.isDigit() })
+            if (!(
+                    postId.isNotEmpty() &&
+                        postId.all { it.isDigit() } &&
+                        playerType.isNotEmpty() &&
+                        sourceNumber.isNotEmpty() &&
+                        sourceNumber.all { it.isDigit() }
+                )
             ) {
                 continue
             }
 
-            val apiUrl = PluginKit.absolutize(
-                baseUrl,
-                "/wp-json/dooplayer/v2/$postId/$playerType/$sourceNumber",
-            )
+            val apiUrl =
+                PluginKit.absolutize(
+                    baseUrl,
+                    "/wp-json/dooplayer/v2/$postId/$playerType/$sourceNumber",
+                )
             var videoUrl: String? = null
             try {
-                val apiResponse = Http.getText(
-                    apiUrl,
-                    headers = headers + mapOf("Referer" to url),
-                )
-                val playerData = Http.json.parseToJsonElement(apiResponse) as? JsonObject
-                    ?: continue
+                val apiResponse =
+                    Http.getText(
+                        apiUrl,
+                        headers = headers + mapOf("Referer" to url),
+                    )
+                val playerData =
+                    Http.json.parseToJsonElement(apiResponse) as? JsonObject
+                        ?: continue
                 val embedUrl = (playerData["embed_url"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                 if (hostname(embedUrl) != hostname(baseUrl)) continue
 
-                val embedResponse = Http.getText(
-                    embedUrl,
-                    headers = headers + mapOf("Referer" to url),
-                )
+                val embedResponse =
+                    Http.getText(
+                        embedUrl,
+                        headers = headers + mapOf("Referer" to url),
+                    )
                 val playerSoup = Jsoup.parse(embedResponse)
-                val playerScript = playerSoup.select("script")
-                    .map { it.data().ifEmpty { it.text() } }
-                    .firstOrNull { "var jw" in it }
-                    .orEmpty()
-                val configMatch = Regex("""var\s+jw\s*=\s*""").find(playerScript)
-                    ?: continue
-                val configJson = extractJsonObject(playerScript, configMatch.range.last + 1)
-                    ?: continue
-                val config = Http.json.parseToJsonElement(configJson) as? JsonObject
-                    ?: continue
+                val playerScript =
+                    playerSoup
+                        .select("script")
+                        .map { it.data().ifEmpty { it.text() } }
+                        .firstOrNull { "var jw" in it }
+                        .orEmpty()
+                val configMatch =
+                    Regex("""var\s+jw\s*=\s*""").find(playerScript)
+                        ?: continue
+                val configJson =
+                    extractJsonObject(playerScript, configMatch.range.last + 1)
+                        ?: continue
+                val config =
+                    Http.json.parseToJsonElement(configJson) as? JsonObject
+                        ?: continue
                 val encodedToken = (config["file"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                 if (encodedToken.isEmpty()) continue
-                val decodedToken = String(
-                    Base64.getMimeDecoder().decode(encodedToken),
-                    Charsets.UTF_8,
-                ).reversed()
+                val decodedToken =
+                    String(
+                        Base64.getMimeDecoder().decode(encodedToken),
+                        Charsets.UTF_8,
+                    ).reversed()
                 val resolved = BloggerResolver.resolveBloggerToken(decodedToken) ?: continue
                 videoUrl = resolved
             } catch (_: Exception) {
@@ -282,7 +318,10 @@ class AnRollPlugin : ScraperPlugin {
     }
 
     /** Mirror json.JSONDecoder().raw_decode for a JSON object starting at or after [start]. */
-    private fun extractJsonObject(text: String, start: Int): String? {
+    private fun extractJsonObject(
+        text: String,
+        start: Int,
+    ): String? {
         var i = start
         while (i < text.length && text[i].isWhitespace()) i++
         if (i >= text.length || text[i] != '{') return null

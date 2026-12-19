@@ -51,8 +51,8 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk=ani-tupi-android-${TAG}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Unit tests and debug APK
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain --stacktrace
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --console=plain --stacktrace
 
       - name: Prepare APK
         run: cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.version.outputs.apk }}"

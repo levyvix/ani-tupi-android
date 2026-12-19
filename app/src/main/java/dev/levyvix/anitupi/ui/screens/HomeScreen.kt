@@ -23,9 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,9 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -47,7 +43,6 @@ import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
-import dev.levyvix.anitupi.ui.components.EmptyState
 import dev.levyvix.anitupi.ui.components.ErrorState
 import dev.levyvix.anitupi.ui.components.HairlineCard
 import dev.levyvix.anitupi.ui.components.LoadingState
@@ -65,10 +60,12 @@ fun HomeScreen(
     onContinueWatching: (HistoryEntry) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     val history by viewModel.history.collectAsState()
     val token by viewModel.token.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val colors = LocalAniColors.current
 
     LazyColumn(
@@ -87,20 +84,22 @@ fun HomeScreen(
                         model = token?.avatar,
                         contentDescription = "Perfil AniList",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, colors.borderStrong, CircleShape)
-                            .clickable(onClick = onOpenProfile),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, colors.borderStrong, CircleShape)
+                                .clickable(onClick = onOpenProfile),
                     )
                 } else {
                     IconButton(
                         onClick = onOpenProfile,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, CircleShape),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, CircleShape),
                     ) {
                         Icon(Icons.Outlined.Person, "Entrar no AniList", tint = colors.text, modifier = Modifier.size(20.dp))
                     }
@@ -128,6 +127,34 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.height(22.dp))
+        }
+
+        val availableUpdate = updateState as? dev.levyvix.anitupi.data.update.UpdateState.Available
+        if (availableUpdate != null) {
+            item {
+                HairlineCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenSettings,
+                    contentPadding = 12.dp,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Nova versão disponível",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text,
+                            )
+                            Text(
+                                "${availableUpdate.info.tag} · toque para atualizar",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Pill("Atualizar", color = colors.onAccent, background = colors.accent, border = null)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
         }
 
         if (history.isNotEmpty()) {
@@ -256,11 +283,12 @@ fun HomeScreen(
 }
 
 private fun AlMedia.subtitleLine(): String {
-    val parts = listOfNotNull(
-        format,
-        seasonYear?.toString(),
-        averageScore?.let { "$it%" },
-    )
+    val parts =
+        listOfNotNull(
+            format,
+            seasonYear?.toString(),
+            averageScore?.let { "$it%" },
+        )
     return parts.joinToString(" · ")
 }
 
@@ -277,14 +305,20 @@ private fun AlMedia.nextEpisodeLabel(): String {
 }
 
 @Composable
-private fun ContinueCard(entry: HistoryEntry, onClick: () -> Unit) {
+private fun ContinueCard(
+    entry: HistoryEntry,
+    onClick: () -> Unit,
+) {
     val colors = LocalAniColors.current
     val total = entry.totalEpisodes
-    val progress = if (total > 0) {
-        (entry.watchedEpisodes.size.toFloat() / total).coerceIn(0f, 1f)
-    } else if (entry.episodeNumber > 0) {
-        (entry.episodeNumber.toFloat() / (entry.episodeNumber + 1)).coerceIn(0f, 1f)
-    } else 0f
+    val progress =
+        if (total > 0) {
+            (entry.watchedEpisodes.size.toFloat() / total).coerceIn(0f, 1f)
+        } else if (entry.episodeNumber > 0) {
+            (entry.episodeNumber.toFloat() / (entry.episodeNumber + 1)).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
     HairlineCard(
         modifier = Modifier.width(260.dp),
         onClick = onClick,

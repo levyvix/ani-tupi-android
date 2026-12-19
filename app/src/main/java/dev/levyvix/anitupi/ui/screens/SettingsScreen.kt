@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -32,16 +32,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.levyvix.anitupi.data.update.UpdateState
 import dev.levyvix.anitupi.ui.SettingsViewModel
 import dev.levyvix.anitupi.ui.components.DividerLine
 import dev.levyvix.anitupi.ui.components.HairlineCard
 import dev.levyvix.anitupi.ui.components.Pill
+import dev.levyvix.anitupi.ui.components.PrimaryButton
 import dev.levyvix.anitupi.ui.components.ScreenTitle
 import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.components.SectionHeader
@@ -53,6 +59,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val settings by viewModel.settings.collectAsState()
     val token by viewModel.token.collectAsState()
     val message by viewModel.message.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val colors = LocalAniColors.current
 
     LaunchedEffect(Unit) { viewModel.refreshProfile() }
@@ -88,7 +95,8 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema").forEach { (value, label) ->
                             val active = settings.theme == value
                             Box(
-                                Modifier.weight(1f)
+                                Modifier
+                                    .weight(1f)
                                     .clip(RoundedCornerShape(Dimens.smallRadius))
                                     .background(if (active) colors.accent else colors.surfaceRaised)
                                     .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(Dimens.smallRadius))
@@ -189,13 +197,14 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             Switch(
                                 checked = enabled,
                                 onCheckedChange = { viewModel.togglePlugin(plugin.name, it) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = colors.onAccent,
-                                    checkedTrackColor = colors.accent,
-                                    uncheckedThumbColor = colors.textWeak,
-                                    uncheckedTrackColor = colors.surfaceRaised,
-                                    uncheckedBorderColor = colors.borderStrong,
-                                ),
+                                colors =
+                                    SwitchDefaults.colors(
+                                        checkedThumbColor = colors.onAccent,
+                                        checkedTrackColor = colors.accent,
+                                        uncheckedThumbColor = colors.textWeak,
+                                        uncheckedTrackColor = colors.surfaceRaised,
+                                        uncheckedBorderColor = colors.borderStrong,
+                                    ),
                             )
                         }
                         if (index < viewModel.plugins.lastIndex) DividerLine()
@@ -212,7 +221,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Downloads em paralelo", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            Text("Quantos episódios baixar ao mesmo tempo", style = MaterialTheme.typography.bodySmall, color = colors.textWeak)
+                            Text(
+                                "Quantos episódios baixar ao mesmo tempo",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textWeak,
+                            )
                         }
                         Pill("${settings.maxParallelDownloads}")
                     }
@@ -237,10 +250,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             checked = settings.airingAutoDownload,
                             onCheckedChange = { /* controlado na aba Downloads */ },
                             enabled = false,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = colors.onAccent,
-                                checkedTrackColor = colors.accent,
-                            ),
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.accent,
+                                ),
                         )
                     }
                     Spacer(Modifier.height(4.dp))
@@ -248,6 +262,170 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         "Ative e acompanhe o monitor na aba Downloads → Lançamentos.",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textTertiary,
+                    )
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+        }
+
+        item {
+            SectionHeader("Atualizações")
+            HairlineCard(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Versão instalada",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                            )
+                            Text(
+                                viewModel.currentVersion,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Pill("GitHub Releases")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    when (val update = updateState) {
+                        is UpdateState.Checking -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    color = colors.accent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Verificando atualizações…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textWeak,
+                                )
+                            }
+                        }
+                        is UpdateState.UpToDate -> {
+                            Text(
+                                "Você está na versão mais recente.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.success,
+                            )
+                        }
+                        is UpdateState.Available -> {
+                            Text(
+                                "Nova versão disponível: ${update.info.tag}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.accent,
+                            )
+                            if (update.info.notes.isNotBlank()) {
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    update.info.notes.trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textWeak,
+                                    maxLines = 6,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            PrimaryButton(
+                                text = "Baixar e instalar",
+                                onClick = { viewModel.downloadUpdate(update.info) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        is UpdateState.Downloading -> {
+                            Text(
+                                "Baixando ${update.info.tag}… ${(update.progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.text,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.surfaceRaised),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(update.progress.coerceIn(0f, 1f))
+                                        .height(6.dp)
+                                        .background(colors.accent),
+                                )
+                            }
+                        }
+                        is UpdateState.ReadyToInstall -> {
+                            Text(
+                                "Download concluído: ${update.info.tag}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.success,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            PrimaryButton(
+                                text = "Instalar agora",
+                                onClick = { viewModel.installUpdate(update.file) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        is UpdateState.Failed -> {
+                            Text(
+                                update.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.danger,
+                            )
+                        }
+                        else -> {
+                            Text(
+                                "Verifica a última release publicada no GitHub e instala o APK novo por cima do atual.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textWeak,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
+                        SecondaryButton(
+                            text =
+                                if (updateState is UpdateState.Idle || updateState is UpdateState.Failed) {
+                                    "Verificar atualizações"
+                                } else {
+                                    "Verificar novamente"
+                                },
+                            onClick = viewModel::checkForUpdates,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    DividerLine()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Token do GitHub (opcional)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.text,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Só é necessário enquanto o repositório de releases for privado. " +
+                            "Use um token com leitura de Releases/Contents.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textWeak,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    var githubTokenInput by remember { mutableStateOf(settings.githubToken.orEmpty()) }
+                    OutlinedTextField(
+                        value = githubTokenInput,
+                        onValueChange = { githubTokenInput = it },
+                        singleLine = true,
+                        label = { Text("Token do GitHub") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        text = "Salvar token",
+                        onClick = { viewModel.setGithubToken(githubTokenInput) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

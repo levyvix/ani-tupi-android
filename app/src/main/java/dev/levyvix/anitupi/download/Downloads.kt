@@ -8,7 +8,6 @@ import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -44,28 +43,34 @@ object Downloads {
         if (downloadManager != null) return
         val app = context.applicationContext
         val db = StandaloneDatabaseProvider(app)
-        val cache = SimpleCache(
-            File(app.filesDir, "media_cache"),
-            LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
-            db,
-        )
-        val index = androidx.media3.exoplayer.offline.DefaultDownloadIndex(db)
-        val manager = DownloadManager(
-            app,
-            index,
-            HeaderDownloaderFactory(app),
-        )
-        manager.addListener(object : DownloadManager.Listener {
-            override fun onDownloadChanged(
-                downloadManager: DownloadManager,
-                download: Download,
-                finalException: Exception?,
-            ) {
-                if (download.state == Download.STATE_COMPLETED) {
-                    onCompleted?.invoke(download.request)
+        val cache =
+            SimpleCache(
+                File(app.filesDir, "media_cache"),
+                LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
+                db,
+            )
+        val index =
+            androidx.media3.exoplayer.offline
+                .DefaultDownloadIndex(db)
+        val manager =
+            DownloadManager(
+                app,
+                index,
+                HeaderDownloaderFactory(app),
+            )
+        manager.addListener(
+            object : DownloadManager.Listener {
+                override fun onDownloadChanged(
+                    downloadManager: DownloadManager,
+                    download: Download,
+                    finalException: Exception?,
+                ) {
+                    if (download.state == Download.STATE_COMPLETED) {
+                        onCompleted?.invoke(download.request)
+                    }
                 }
-            }
-        })
+            },
+        )
         databaseProvider = db
         simpleCache = cache
         downloadManager = manager
@@ -82,20 +87,29 @@ object Downloads {
     }
 
     /** Cache-backed data source; both playback and downloads share the same cache keys (URL). */
-    fun playbackDataSourceFactory(context: Context, headers: Map<String, String>): CacheDataSource.Factory {
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Http.USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(20_000)
-            .setReadTimeoutMs(30_000)
+    fun playbackDataSourceFactory(
+        context: Context,
+        headers: Map<String, String>,
+    ): CacheDataSource.Factory {
+        val http =
+            DefaultHttpDataSource
+                .Factory()
+                .setUserAgent(Http.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20_000)
+                .setReadTimeoutMs(30_000)
         if (headers.isNotEmpty()) http.setDefaultRequestProperties(headers)
-        return CacheDataSource.Factory()
+        return CacheDataSource
+            .Factory()
             .setCache(cache(context))
             .setUpstreamDataSourceFactory(http)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(
+        context: Context,
+        id: String,
+    ) {
         DownloadService.sendRemoveDownload(
             context,
             AniTupiDownloadService::class.java,
@@ -106,23 +120,25 @@ object Downloads {
 
     fun createNotificationChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.download_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
-        )
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.download_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            )
         manager.createNotificationChannel(channel)
     }
 }
 
 @OptIn(UnstableApi::class)
-class AniTupiDownloadService : DownloadService(
-    Downloads.NOTIFICATION_ID,
-    500L,
-    Downloads.CHANNEL_ID,
-    R.string.download_channel_name,
-    R.drawable.ic_download_stat,
-) {
+class AniTupiDownloadService :
+    DownloadService(
+        Downloads.NOTIFICATION_ID,
+        500L,
+        Downloads.CHANNEL_ID,
+        R.string.download_channel_name,
+        R.drawable.ic_download_stat,
+    ) {
     override fun onCreate() {
         super.onCreate()
         Downloads.init(applicationContext)
@@ -136,17 +152,23 @@ class AniTupiDownloadService : DownloadService(
         downloads: MutableList<Download>,
         notMetRequirements: Int,
     ): Notification {
-        val active = downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }
-            ?: downloads.firstOrNull()
-        val builder = NotificationCompat.Builder(this, Downloads.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_download_stat)
-            .setContentTitle(getString(R.string.download_notification_title))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
+        val active =
+            downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }
+                ?: downloads.firstOrNull()
+        val builder =
+            NotificationCompat
+                .Builder(this, Downloads.CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_download_stat)
+                .setContentTitle(getString(R.string.download_notification_title))
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
         if (active != null) {
-            val percent = if (active.contentLength > 0) {
-                ((active.bytesDownloaded * 100) / active.contentLength).toInt().coerceIn(0, 100)
-            } else 0
+            val percent =
+                if (active.contentLength > 0) {
+                    ((active.bytesDownloaded * 100) / active.contentLength).toInt().coerceIn(0, 100)
+                } else {
+                    0
+                }
             builder.setContentText(getString(R.string.download_progress, percent))
             if (active.contentLength > 0) {
                 builder.setProgress(100, percent, false)

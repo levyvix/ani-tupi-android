@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -91,39 +90,45 @@ fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (source != null) {
-            val player = remember(source.url, state.attempt) {
-                val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
-                val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
-                ExoPlayer.Builder(context)
-                    .setMediaSourceFactory(mediaSourceFactory)
-                    .build()
-                    .apply {
-                        val builder = MediaItem.Builder().setUri(source.url)
-                        val mime = source.mimeType
-                        when {
-                            mime != null && dev.levyvix.anitupi.data.net.Http.isHlsMime(mime) ->
-                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                            source.url.contains(".m3u8") || source.url.contains("m3u8") ->
-                                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                            mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
-                        }
-                        setMediaItem(builder.build())
-                        prepare()
-                        playWhenReady = true
-                        setPlaybackSpeed(state.playbackSpeed)
-                        addListener(object : Player.Listener {
-                            override fun onPlaybackStateChanged(playbackState: Int) {
-                                if (playbackState == Player.STATE_ENDED) {
-                                    viewModel.nextEpisode()
-                                }
+            val player =
+                remember(source.url, state.attempt) {
+                    val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
+                    val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
+                    ExoPlayer
+                        .Builder(context)
+                        .setMediaSourceFactory(mediaSourceFactory)
+                        .build()
+                        .apply {
+                            val builder = MediaItem.Builder().setUri(source.url)
+                            val mime = source.mimeType
+                            when {
+                                mime != null &&
+                                    dev.levyvix.anitupi.data.net.Http
+                                        .isHlsMime(mime) ->
+                                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                                source.url.contains(".m3u8") || source.url.contains("m3u8") ->
+                                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                                mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
                             }
+                            setMediaItem(builder.build())
+                            prepare()
+                            playWhenReady = true
+                            setPlaybackSpeed(state.playbackSpeed)
+                            addListener(
+                                object : Player.Listener {
+                                    override fun onPlaybackStateChanged(playbackState: Int) {
+                                        if (playbackState == Player.STATE_ENDED) {
+                                            viewModel.nextEpisode()
+                                        }
+                                    }
 
-                            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
-                            }
-                        })
-                    }
-            }
+                                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                                        viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
+                                    }
+                                },
+                            )
+                        }
+                }
             DisposableEffect(player) {
                 onDispose { player.release() }
             }
@@ -134,10 +139,11 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     PlayerView(ctx).apply {
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
+                        layoutParams =
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
                         useController = true
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -345,7 +351,9 @@ fun PlayerScreen(
                 PlayerNavButton(icon = Icons.Rounded.SkipPrevious, label = "Anterior") {
                     viewModel.previousEpisode()
                 }
-            } else Spacer(Modifier.width(1.dp))
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     state.sources.getOrNull(state.sourceIndex)?.let { "Fonte ${state.sourceIndex + 1}/${state.sources.size}" } ?: "",
@@ -357,7 +365,9 @@ fun PlayerScreen(
                 PlayerNavButton(icon = Icons.Rounded.SkipNext, label = "Próximo") {
                     viewModel.nextEpisode()
                 }
-            } else Spacer(Modifier.width(1.dp))
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
         }
     }
 
@@ -386,8 +396,7 @@ fun PlayerScreen(
                                 .clickable {
                                     showEpisodes = false
                                     viewModel.playEpisodeAt(index)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                }.padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

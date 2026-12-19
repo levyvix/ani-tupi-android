@@ -12,7 +12,8 @@ busca em todas as fontes, episódios, player HLS, downloads offline, monitor de 
 - **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, edição de status, progresso e nota, remoção de entradas.
 - **Downloads offline** — fila com progresso, pausa/retomada, remoção, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`).
 - **Monitor de lançamentos (airing download)** — verifica a lista "Assistindo" do AniList, detecta episódios já exibidos e não assistidos, escolhe automaticamente uma fonte compatível (ou usa a fonte marcada em "Monitorar"), baixa via WorkManager em intervalo configurável (15/30/60 min) e notifica.
-- **Ajustes** — tema escuro/claro/sistema, ativar/desativar fontes, downloads em paralelo, conta AniList, limpeza do histórico.
+- **Atualizações no app** — em **Ajustes → Atualizações** o app consulta a última release do GitHub, baixa o APK novo com progresso e abre o instalador do Android. Também faz uma checagem silenciosa a cada 24h ao abrir e mostra um banner "Nova versão disponível" na tela inicial. Para repositório privado, basta salvar um token do GitHub (com leitura de Releases/Contents) no próprio card; o token fica só no aparelho.
+- **Ajustes** — tema escuro/claro/sistema, ativar/desativar fontes, downloads em paralelo, conta AniList, atualizações, limpeza do histórico.
 
 ### Plugins portados (1:1 do ani-tupi)
 
@@ -89,6 +90,25 @@ GPL-3.0, em linha com o projeto ani-tupi original.
 Todo push em `main` (ou execução manual em **Actions → Release APK**) roda os testes, compila o APK debug e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
 
 O APK também fica disponível como artefato do workflow. Para instalar no celular, baixe o APK da release mais recente e permita a instalação de fontes desconhecidas.
+
+## Lint, formatação e pre-commit
+
+O projeto usa **ktlint** (plugin Gradle `org.jlleitschuh.gradle.ktlint`, regras em `.editorconfig`) e **pre-commit**:
+
+```bash
+uv tool install pre-commit   # uma vez por máquina
+pre-commit install           # instala os hooks neste clone
+./scripts/check.sh           # ktlintCheck + testes unitários + assembleDebug (o que o CI roda)
+```
+
+Hooks configurados em `.pre-commit-config.yaml`:
+
+- `ktlint-format` — formata os arquivos Kotlin (`:app:ktlintFormat`)
+- `ktlint-check` — lint de estilo Kotlin (`:app:ktlintCheck`)
+- `unit-tests` — testes unitários (`:app:testDebugUnitTest`)
+- hooks básicos de higiene: espaços no fim da linha, newline final, YAML válido, conflitos de merge, arquivos grandes
+
+Se o `ktlint-format` alterar algum arquivo, o commit é interrompido para você revisar e adicionar as mudanças (`git add` + novo `git commit`). O workflow de release também roda `ktlintCheck` antes de gerar o APK.
 
 ## Capturas
 

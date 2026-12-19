@@ -22,29 +22,35 @@ class AnibunkerPlugin : ScraperPlugin {
     override val displayName = "Anibunker"
 
     private val baseUrl = "https://anibunker.com"
-    private val formHeaders = PluginKit.defaultHeaders + mapOf(
-        "Content-Type" to "application/x-www-form-urlencoded",
-        "Origin" to baseUrl,
-    )
+    private val formHeaders =
+        PluginKit.defaultHeaders +
+            mapOf(
+                "Content-Type" to "application/x-www-form-urlencoded",
+                "Origin" to baseUrl,
+            )
     private val audioMap = mapOf("dublado" to "0", "legendado" to "1")
     private val urlHdRegex = Regex("""url_hd(?:_\d+)?""")
 
-    private fun page(url: String, audio: String? = null): Document {
-        val html = try {
-            if (audio != null && audio in audioMap) {
-                Http.request(
-                    url = url,
-                    method = "POST",
-                    headers = formHeaders,
-                    body = "type=${PluginKit.urlEncode(audioMap[audio] ?: "")}",
-                    contentType = "application/x-www-form-urlencoded; charset=UTF-8",
-                )
-            } else {
-                Http.getText(url, headers = PluginKit.defaultHeaders)
+    private fun page(
+        url: String,
+        audio: String? = null,
+    ): Document {
+        val html =
+            try {
+                if (audio != null && audio in audioMap) {
+                    Http.request(
+                        url = url,
+                        method = "POST",
+                        headers = formHeaders,
+                        body = "type=${PluginKit.urlEncode(audioMap[audio] ?: "")}",
+                        contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+                    )
+                } else {
+                    Http.getText(url, headers = PluginKit.defaultHeaders)
+                }
+            } catch (_: Exception) {
+                ""
             }
-        } catch (_: Exception) {
-            ""
-        }
         return Jsoup.parse(html)
     }
 
@@ -54,36 +60,39 @@ class AnibunkerPlugin : ScraperPlugin {
         data: Map<String, String>? = null,
         payload: JsonElement? = null,
     ): JsonElement? {
-        val headers = if (data != null) {
-            formHeaders + mapOf("Referer" to referer)
-        } else {
-            PluginKit.defaultHeaders + mapOf("Referer" to referer)
-        }
-        val text = try {
-            val url = "$baseUrl/php/$endpoint.php"
+        val headers =
             if (data != null) {
-                val body = data.entries.joinToString("&") { (k, v) ->
-                    "${PluginKit.urlEncode(k)}=${PluginKit.urlEncode(v)}"
-                }
-                Http.request(
-                    url = url,
-                    method = "POST",
-                    headers = headers,
-                    body = body,
-                    contentType = "application/x-www-form-urlencoded; charset=UTF-8",
-                )
+                formHeaders + mapOf("Referer" to referer)
             } else {
-                Http.request(
-                    url = url,
-                    method = "POST",
-                    headers = headers,
-                    body = (payload ?: JsonObject(emptyMap())).toString(),
-                    contentType = "application/json",
-                )
+                PluginKit.defaultHeaders + mapOf("Referer" to referer)
             }
-        } catch (_: Exception) {
-            return null
-        }
+        val text =
+            try {
+                val url = "$baseUrl/php/$endpoint.php"
+                if (data != null) {
+                    val body =
+                        data.entries.joinToString("&") { (k, v) ->
+                            "${PluginKit.urlEncode(k)}=${PluginKit.urlEncode(v)}"
+                        }
+                    Http.request(
+                        url = url,
+                        method = "POST",
+                        headers = headers,
+                        body = body,
+                        contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+                    )
+                } else {
+                    Http.request(
+                        url = url,
+                        method = "POST",
+                        headers = headers,
+                        body = (payload ?: JsonObject(emptyMap())).toString(),
+                        contentType = "application/json",
+                    )
+                }
+            } catch (_: Exception) {
+                return null
+            }
         return try {
             Http.json.parseToJsonElement(text)
         } catch (_: Exception) {
@@ -97,7 +106,10 @@ class AnibunkerPlugin : ScraperPlugin {
         return null
     }
 
-    private fun pagedEpisodes(doc: Document, url: String): MutableMap<Int, String> {
+    private fun pagedEpisodes(
+        doc: Document,
+        url: String,
+    ): MutableMap<Int, String> {
         val pages = doc.select("#pagination select option").size
         if (pages < 2) return mutableMapOf()
         val fields = mutableMapOf<String, String>()
@@ -107,24 +119,28 @@ class AnibunkerPlugin : ScraperPlugin {
         val audio = fields["subtitled"]
         val size = fields["vpp"] ?: ""
         val idContent = fields["idContent"]
-        if (idContent.isNullOrEmpty() || audio !in setOf("0", "1") ||
-            size.isEmpty() || !size.all { it.isDigit() }
+        if (idContent.isNullOrEmpty() ||
+            audio !in setOf("0", "1") ||
+            size.isEmpty() ||
+            !size.all { it.isDigit() }
         ) {
             return mutableMapOf()
         }
-        val total = try {
-            BigInteger(size).multiply(BigInteger.valueOf(pages.toLong()))
-        } catch (_: Exception) {
-            return mutableMapOf()
-        }
+        val total =
+            try {
+                BigInteger(size).multiply(BigInteger.valueOf(pages.toLong()))
+            } catch (_: Exception) {
+                return mutableMapOf()
+            }
 
-        val payload = buildJsonObject {
-            put("id", JsonPrimitive(idContent))
-            put("subtitled", JsonPrimitive(audio))
-            put("currentPG", JsonPrimitive(1))
-            put("vpp", JsonPrimitive(total.toString()))
-            put("order", JsonPrimitive("1"))
-        }
+        val payload =
+            buildJsonObject {
+                put("id", JsonPrimitive(idContent))
+                put("subtitled", JsonPrimitive(audio))
+                put("currentPG", JsonPrimitive(1))
+                put("vpp", JsonPrimitive(total.toString()))
+                put("order", JsonPrimitive("1"))
+            }
         val rows = post("geteps", url, payload = payload) as? JsonArray ?: return mutableMapOf()
         val suffix = if (audio == "1") "legendado" else "dublado"
         val result = LinkedHashMap<Int, String>()
@@ -138,18 +154,26 @@ class AnibunkerPlugin : ScraperPlugin {
         return result
     }
 
-    private fun playerUrl(player: String, videoId: String, url: String): String {
-        val result = post(
-            "loader",
-            url,
-            data = mapOf(
-                "player_id" to player,
-                "video_id" to videoId,
-                "user_agent" to Http.USER_AGENT,
-            ),
-        ) as? JsonObject ?: return ""
+    private fun playerUrl(
+        player: String,
+        videoId: String,
+        url: String,
+    ): String {
+        val result =
+            post(
+                "loader",
+                url,
+                data =
+                    mapOf(
+                        "player_id" to player,
+                        "video_id" to videoId,
+                        "user_agent" to Http.USER_AGENT,
+                    ),
+            ) as? JsonObject ?: return ""
         val success = result["success"] as? JsonPrimitive
-        if (success == null || success is JsonNull || success.isString ||
+        if (success == null ||
+            success is JsonNull ||
+            success.isString ||
             success.content != "true"
         ) {
             return ""
@@ -183,12 +207,13 @@ class AnibunkerPlugin : ScraperPlugin {
             val title = card.attr("title").trim()
             if (title.isEmpty()) continue
             val url = baseUrl + link.attr("href")
-            results[url] = AnimeMetadata(
-                title = title,
-                url = url,
-                source = name,
-                params = if (audio != null) mapOf("audio" to audio) else emptyMap(),
-            )
+            results[url] =
+                AnimeMetadata(
+                    title = title,
+                    url = url,
+                    source = name,
+                    params = if (audio != null) mapOf("audio" to audio) else emptyMap(),
+                )
         }
         return results.values.toList()
     }
@@ -218,7 +243,10 @@ class AnibunkerPlugin : ScraperPlugin {
         )
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         val doc = page(url)
         val video = doc.selectFirst("#videoContainer[data-video-id]") ?: return
         val videoId = video.attr("data-video-id")
@@ -237,8 +265,10 @@ class AnibunkerPlugin : ScraperPlugin {
             // MaximaImg HLS requires the site's external proxy, not a direct URL.
             if ("maximaimg" in candidate) continue
             val path = uriPath(candidate).lowercase()
-            if (player == "native" || path.endsWith(".mp4") ||
-                path.endsWith(".bin") || path.endsWith(".m3u8")
+            if (player == "native" ||
+                path.endsWith(".mp4") ||
+                path.endsWith(".bin") ||
+                path.endsWith(".m3u8")
             ) {
                 PluginKit.storePlayerSource(container, candidate)
                 found = true

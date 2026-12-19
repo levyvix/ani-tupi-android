@@ -15,6 +15,15 @@ export ANDROID_HOME=$HOME/Android/Sdk
 Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 `scripts/build-install.sh`; screenshots via `adb exec-out screencap -p > shot.png`.
 
+## Qualidade
+
+- Antes de commitar, os hooks do pre-commit rodam `:app:ktlintFormat`, `:app:ktlintCheck`
+  e `:app:testDebugUnitTest`. Use `./scripts/check.sh` para rodar tudo de uma vez.
+- `.editorconfig` é a fonte das regras do ktlint (inclusive nomes PascalCase em
+  composables anotados com `@Composable`).
+- A rotina de update in-app fica em `data/update/UpdateManager.kt` e usa as releases
+  `v<versão>-build.<run>` publicadas pelo workflow.
+
 ## Regras
 
 - Kotlin/Compose apenas; sem React Native/Flutter/KMP UI.

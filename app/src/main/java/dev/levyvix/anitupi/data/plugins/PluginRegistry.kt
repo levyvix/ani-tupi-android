@@ -20,22 +20,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** All compiled-in plugins. Ported one file per source, mirroring scrapers/plugins/. */
 object PluginCatalog {
-    fun create(): List<ScraperPlugin> = listOf(
-        DattebayoPlugin(),
-        AniTubePlugin(),
-        OtakulogiaPlugin(),
-        SushiAnimesPlugin(),
-        AnimesDigitalPlugin(),
-        AnimeFirePlugin(),
-        AnimesOnlineIOPlugin(),
-        GoyabuPlugin(),
-        AnRollPlugin(),
-        AnimesOnlineCCPlugin(),
-        AnibunkerPlugin(),
-    )
+    fun create(): List<ScraperPlugin> =
+        listOf(
+            DattebayoPlugin(),
+            AniTubePlugin(),
+            OtakulogiaPlugin(),
+            SushiAnimesPlugin(),
+            AnimesDigitalPlugin(),
+            AnimeFirePlugin(),
+            AnimesOnlineIOPlugin(),
+            GoyabuPlugin(),
+            AnRollPlugin(),
+            AnimesOnlineCCPlugin(),
+            AnibunkerPlugin(),
+        )
 }
 
-class PluginRegistry(private val settings: SettingsRepository) {
+class PluginRegistry(
+    private val settings: SettingsRepository,
+) {
     val all: List<ScraperPlugin> = PluginCatalog.create()
     val names: List<String> get() = all.map { it.name }
 
@@ -44,12 +47,16 @@ class PluginRegistry(private val settings: SettingsRepository) {
     fun byName(name: String): ScraperPlugin? = all.firstOrNull { it.name == name }
 }
 
-class AnimeRepository(private val registry: PluginRegistry) {
+class AnimeRepository(
+    private val registry: PluginRegistry,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Runs blocking plugin work with a wall-clock budget without blocking on leftovers. */
-    private suspend fun <T> timed(ms: Long, block: () -> T): T? =
-        withTimeoutOrNull(ms) { scope.async { block() }.await() }
+    private suspend fun <T> timed(
+        ms: Long,
+        block: () -> T,
+    ): T? = withTimeoutOrNull(ms) { scope.async { block() }.await() }
 
     /**
      * Searches every enabled plugin in parallel and invokes [onUpdate] after each
@@ -72,16 +79,18 @@ class AnimeRepository(private val registry: PluginRegistry) {
             return emptyList()
         }
         val channel = Channel<Pair<String, List<AnimeMetadata>>>(Channel.UNLIMITED)
-        val jobs = plugins.map { plugin ->
-            scope.launch {
-                val result = try {
-                    plugin.searchAnime(trimmed)
-                } catch (_: Exception) {
-                    emptyList()
+        val jobs =
+            plugins.map { plugin ->
+                scope.launch {
+                    val result =
+                        try {
+                            plugin.searchAnime(trimmed)
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    channel.send(plugin.name to result)
                 }
-                channel.send(plugin.name to result)
             }
-        }
         val perPlugin = HashMap<String, List<AnimeMetadata>>()
         var latest: List<SearchHit> = emptyList()
         try {
@@ -89,10 +98,11 @@ class AnimeRepository(private val registry: PluginRegistry) {
                 repeat(plugins.size) {
                     val (name, result) = channel.receive()
                     perPlugin[name] = result
-                    latest = mergeHits(
-                        trimmed,
-                        plugins.mapNotNull { p -> perPlugin[p.name]?.let { p.name to it } },
-                    )
+                    latest =
+                        mergeHits(
+                            trimmed,
+                            plugins.mapNotNull { p -> perPlugin[p.name]?.let { p.name to it } },
+                        )
                     onUpdate(latest)
                 }
             }
@@ -121,51 +131,61 @@ class AnimeRepository(private val registry: PluginRegistry) {
                 if (key !in titles) titles[key] = meta.title
             }
         }
-        return merged.map { (key, entries) ->
-            val dedup = entries.distinctBy { it.source to it.url }
-            SearchHit(
-                title = titles[key] ?: entries.first().title,
-                normalizedTitle = key,
-                sources = dedup.map { AnimeSource(it.url, it.source, it.params) },
-            )
-        }.sortedByDescending { SearchRanking.rank(query, it.title) }
+        return merged
+            .map { (key, entries) ->
+                val dedup = entries.distinctBy { it.source to it.url }
+                SearchHit(
+                    title = titles[key] ?: entries.first().title,
+                    normalizedTitle = key,
+                    sources = dedup.map { AnimeSource(it.url, it.source, it.params) },
+                )
+            }.sortedByDescending { SearchRanking.rank(query, it.title) }
     }
 
-    suspend fun episodes(meta: AnimeMetadata): List<Episode> = coroutineScope {
-        val plugin = registry.byName(meta.source)
-            ?: return@coroutineScope emptyList()
-        val batches = timed(20_000) {
-            try {
-                plugin.searchEpisodes(meta.title, meta.url, meta.params)
-            } catch (_: Exception) {
-                emptyList()
-            }
-        } ?: emptyList()
-        normalizeEpisodes(batches, meta.source)
-    }
+    suspend fun episodes(meta: AnimeMetadata): List<Episode> =
+        coroutineScope {
+            val plugin =
+                registry.byName(meta.source)
+                    ?: return@coroutineScope emptyList()
+            val batches =
+                timed(20_000) {
+                    try {
+                        plugin.searchEpisodes(meta.title, meta.url, meta.params)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } ?: emptyList()
+            normalizeEpisodes(batches, meta.source)
+        }
 
     suspend fun episodes(
         source: String,
         animeTitle: String,
         animeUrl: String,
         params: Map<String, String> = emptyMap(),
-    ): List<Episode> = episodes(
-        AnimeMetadata(title = animeTitle, url = animeUrl, source = source, params = params),
-    )
+    ): List<Episode> =
+        episodes(
+            AnimeMetadata(title = animeTitle, url = animeUrl, source = source, params = params),
+        )
 
-    suspend fun playerSources(source: String, episodeUrl: String): List<PlayerSource> {
+    suspend fun playerSources(
+        source: String,
+        episodeUrl: String,
+    ): List<PlayerSource> {
         val plugin = registry.byName(source) ?: return emptyList()
         val container = mutableListOf<PlayerSource>()
-        val completed = withTimeoutOrNull(25_000) {
-            scope.async {
-                try {
-                    plugin.searchPlayerSrc(episodeUrl, container)
-                } catch (e: Exception) {
-                    if (container.isEmpty()) throw e
-                }
-            }.await()
-            true
-        }
+        val completed =
+            withTimeoutOrNull(25_000) {
+                scope
+                    .async {
+                        try {
+                            plugin.searchPlayerSrc(episodeUrl, container)
+                        } catch (e: Exception) {
+                            if (container.isEmpty()) throw e
+                        }
+                    }.await()
+                true
+            }
         if (completed == null && container.isEmpty()) {
             throw java.io.IOException("Tempo esgotado ao extrair o vídeo")
         }
@@ -175,7 +195,10 @@ class AnimeRepository(private val registry: PluginRegistry) {
     companion object {
         private const val SEARCH_BUDGET_MS = 25_000L
 
-        fun normalizeEpisodes(batches: List<ScrapedEpisodes>, source: String): List<Episode> {
+        fun normalizeEpisodes(
+            batches: List<ScrapedEpisodes>,
+            source: String,
+        ): List<Episode> {
             val result = LinkedHashMap<Pair<Int, Int>, Episode>()
             for (batch in batches) {
                 if (batch.source.isBlank()) continue
@@ -188,13 +211,14 @@ class AnimeRepository(private val registry: PluginRegistry) {
                     val season = if (batch.season > 1) batch.season else TextUtils.seasonNumber(title)
                     val key = season to number
                     if (key !in result) {
-                        result[key] = Episode(
-                            number = number,
-                            title = title.trim(),
-                            url = url,
-                            source = source.ifBlank { batch.source },
-                            season = season,
-                        )
+                        result[key] =
+                            Episode(
+                                number = number,
+                                title = title.trim(),
+                                url = url,
+                                source = source.ifBlank { batch.source },
+                                season = season,
+                            )
                     }
                 }
             }

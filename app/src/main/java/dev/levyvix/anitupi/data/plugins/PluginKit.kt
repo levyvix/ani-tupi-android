@@ -6,9 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -29,8 +26,9 @@ object PluginKit {
 
     /** Direct HLS URL embedded in anivideo's videohls.php `d=` parameter. */
     fun extractAnivideoHls(html: String): String? {
-        val match = Regex("""https://api\.anivideo\.net/videohls\.php\?d=([^"'<>&\s]+)""")
-            .find(html) ?: return null
+        val match =
+            Regex("""https://api\.anivideo\.net/videohls\.php\?d=([^"'<>&\s]+)""")
+                .find(html) ?: return null
         val base = URLDecoder.decode(match.groupValues[1].substringBefore("&"), "UTF-8")
         return when {
             base.endsWith(".m3u8") -> base
@@ -40,11 +38,18 @@ object PluginKit {
     }
 
     fun urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
     fun urlDecode(value: String): String = URLDecoder.decode(value, "UTF-8")
 
-    fun absolutize(base: String, href: String): String =
+    fun absolutize(
+        base: String,
+        href: String,
+    ): String =
         try {
-            java.net.URI(base).resolve(href).toString()
+            java.net
+                .URI(base)
+                .resolve(href)
+                .toString()
         } catch (_: Exception) {
             href
         }
@@ -52,21 +57,19 @@ object PluginKit {
     fun firstJsonObject(text: String): JsonElement = Json.parseToJsonElement(text)
 
     fun JsonElement.str(key: String): String? =
-        (this as? kotlinx.serialization.json.JsonObject)?.get(key)
+        (this as? kotlinx.serialization.json.JsonObject)
+            ?.get(key)
             ?.let { (it as? JsonPrimitive)?.contentOrNullSafe() }
 
     fun JsonElement.int(key: String): Int? = str(key)?.toIntOrNull()
 
-    fun JsonElement.obj(key: String): JsonElement? =
-        (this as? kotlinx.serialization.json.JsonObject)?.get(key)
+    fun JsonElement.obj(key: String): JsonElement? = (this as? kotlinx.serialization.json.JsonObject)?.get(key)
 
     fun JsonElement.arr(key: String): JsonArray? = obj(key) as? JsonArray
 
-    private fun JsonPrimitive.contentOrNullSafe(): String? =
-        if (this is kotlinx.serialization.json.JsonNull) null else content
+    private fun JsonPrimitive.contentOrNullSafe(): String? = if (this is kotlinx.serialization.json.JsonNull) null else content
 
     fun JsonElement.arrOrEmpty(): JsonArray = this as? JsonArray ?: JsonArray(emptyList())
 
-    fun JsonArray.objects(): List<JsonElement> =
-        filterIsInstance<kotlinx.serialization.json.JsonObject>()
+    fun JsonArray.objects(): List<JsonElement> = filterIsInstance<kotlinx.serialization.json.JsonObject>()
 }

@@ -37,8 +37,9 @@ abstract class JsonStore<T>(
     }
 }
 
-class SettingsRepository(prefs: SharedPreferences) :
-    JsonStore<AppSettings>(prefs, "settings", AppSettings.serializer(), AppSettings()) {
+class SettingsRepository(
+    prefs: SharedPreferences,
+) : JsonStore<AppSettings>(prefs, "settings", AppSettings.serializer(), AppSettings()) {
     fun update(transform: (AppSettings) -> AppSettings) = save(transform(state.value))
 
     fun isPluginEnabled(name: String): Boolean {
@@ -46,15 +47,20 @@ class SettingsRepository(prefs: SharedPreferences) :
         return name in enabled
     }
 
-    fun setPluginEnabled(name: String, enabled: Boolean, allPlugins: List<String>) {
+    fun setPluginEnabled(
+        name: String,
+        enabled: Boolean,
+        allPlugins: List<String>,
+    ) {
         val current = state.value.enabledPlugins ?: allPlugins
         val next = if (enabled) current + name else current - name
         update { it.copy(enabledPlugins = next.distinct()) }
     }
 }
 
-class HistoryRepository(prefs: SharedPreferences) :
-    JsonStore<List<HistoryEntry>>(
+class HistoryRepository(
+    prefs: SharedPreferences,
+) : JsonStore<List<HistoryEntry>>(
         prefs,
         "history",
         ListSerializer(HistoryEntry.serializer()),
@@ -62,16 +68,23 @@ class HistoryRepository(prefs: SharedPreferences) :
     ) {
     fun upsert(entry: HistoryEntry) {
         val updated = entry.copy(updatedAt = System.currentTimeMillis())
-        val next = (state.value.filterNot { it.key == updated.key } + updated)
-            .sortedByDescending { it.updatedAt }
-            .take(100)
+        val next =
+            (state.value.filterNot { it.key == updated.key } + updated)
+                .sortedByDescending { it.updatedAt }
+                .take(100)
         save(next)
     }
 
-    fun find(source: String, animeUrl: String): HistoryEntry? =
-        state.value.firstOrNull { it.source == source && it.animeUrl == animeUrl }
+    fun find(
+        source: String,
+        animeUrl: String,
+    ): HistoryEntry? = state.value.firstOrNull { it.source == source && it.animeUrl == animeUrl }
 
-    fun markWatched(source: String, animeUrl: String, episode: Int) {
+    fun markWatched(
+        source: String,
+        animeUrl: String,
+        episode: Int,
+    ) {
         val existing = find(source, animeUrl) ?: return
         upsert(existing.copy(watchedEpisodes = (existing.watchedEpisodes + episode).distinct().sorted()))
     }
@@ -81,8 +94,9 @@ class HistoryRepository(prefs: SharedPreferences) :
     fun clear() = save(emptyList())
 }
 
-class AiringRepository(prefs: SharedPreferences) :
-    JsonStore<List<AiringBinding>>(
+class AiringRepository(
+    prefs: SharedPreferences,
+) : JsonStore<List<AiringBinding>>(
         prefs,
         "airing",
         ListSerializer(AiringBinding.serializer()),
@@ -96,7 +110,9 @@ class AiringRepository(prefs: SharedPreferences) :
     fun find(anilistId: Int): AiringBinding? = state.value.firstOrNull { it.anilistId == anilistId }
 }
 
-class AuthRepository(private val prefs: SharedPreferences) {
+class AuthRepository(
+    private val prefs: SharedPreferences,
+) {
     private val key = "anilist_token"
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AniListToken?> = _state.asStateFlow()
@@ -122,7 +138,11 @@ class AuthRepository(private val prefs: SharedPreferences) {
 
     fun saveToken(token: AniListToken) = save(token)
 
-    fun updateProfile(userId: Int, userName: String, avatar: String?) {
+    fun updateProfile(
+        userId: Int,
+        userName: String,
+        avatar: String?,
+    ) {
         val current = _state.value ?: return
         save(current.copy(userId = userId, userName = userName, avatar = avatar))
     }
@@ -131,23 +151,27 @@ class AuthRepository(private val prefs: SharedPreferences) {
 }
 
 /** Store for downloaded episode metadata (files live in app-specific storage). */
-class DownloadsRepository(prefs: SharedPreferences) :
-    JsonStore<List<DownloadedEpisode>>(
+class DownloadsRepository(
+    prefs: SharedPreferences,
+) : JsonStore<List<DownloadedEpisode>>(
         prefs,
         "downloads",
         ListSerializer(DownloadedEpisode.serializer()),
         emptyList(),
     ) {
     fun add(entry: DownloadedEpisode) {
-        val next = state.value.filterNot {
-            it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
-        } + entry
+        val next =
+            state.value.filterNot {
+                it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
+            } + entry
         save(next.sortedWith(compareBy({ it.animeTitle }, { it.episodeNumber })))
     }
 
     fun remove(entry: DownloadedEpisode) {
-        save(state.value.filterNot {
-            it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
-        })
+        save(
+            state.value.filterNot {
+                it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
+            },
+        )
     }
 }

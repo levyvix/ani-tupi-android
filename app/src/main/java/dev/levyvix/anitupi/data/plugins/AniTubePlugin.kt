@@ -8,9 +8,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
 
 /** Port of scrapers/plugins/anitube.py. */
@@ -24,29 +21,37 @@ class AniTubePlugin : ScraperPlugin {
         val collected = LinkedHashMap<String, AnimeMetadata>()
         for (q in listOf(query, "$query todos os episodios")) {
             val url = "$baseUrl/wp-json/wp/v2/posts?search=${PluginKit.urlEncode(q)}&per_page=20"
-            val payload = try {
-                Http.json.parseToJsonElement(Http.getText(url, headers = headers))
-            } catch (_: Exception) {
-                continue
-            }
+            val payload =
+                try {
+                    Http.json.parseToJsonElement(Http.getText(url, headers = headers))
+                } catch (_: Exception) {
+                    continue
+                }
             val posts = payload as? JsonArray ?: continue
             for (postElement in posts) {
                 val post = postElement as? JsonObject ?: continue
-                var title = (post["title"] as? JsonObject)?.get("rendered")
-                    ?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+                var title =
+                    (post["title"] as? JsonObject)
+                        ?.get("rendered")
+                        ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                        .orEmpty()
                 val link = (post["link"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                 if (title.isBlank() || link.isBlank()) continue
                 val lower = title.lowercase()
-                if ("episódio" in lower && "todos" !in lower &&
+                if ("episódio" in lower &&
+                    "todos" !in lower &&
                     (" – ep" in lower || "episódio " in lower)
-                ) continue
-                title = title
-                    .replace(" – Todos os Episódios", "")
-                    .replace(" – Todos Episódios", "")
-                    .replace(" todos os episodios", "")
-                    .replace(" todos episodios", "")
-                    .replace("&#8211;", "–")
-                    .trim()
+                ) {
+                    continue
+                }
+                title =
+                    title
+                        .replace(" – Todos os Episódios", "")
+                        .replace(" – Todos Episódios", "")
+                        .replace(" todos os episodios", "")
+                        .replace(" todos episodios", "")
+                        .replace("&#8211;", "–")
+                        .trim()
                 collected.putIfAbsent(
                     link,
                     AnimeMetadata(title = title, url = link, source = name),
@@ -60,8 +65,8 @@ class AniTubePlugin : ScraperPlugin {
         anime: String,
         url: String,
         params: Map<String, String>?,
-    ): List<ScrapedEpisodes> {
-        return try {
+    ): List<ScrapedEpisodes> =
+        try {
             val separator = if ("?" in url) "&" else "?"
             val html = Http.getText("$url${separator}ord=1", headers = headers)
             val page = Jsoup.parse(html)
@@ -75,16 +80,19 @@ class AniTubePlugin : ScraperPlugin {
                     urls.add(href)
                 }
             }
-            if (titles.isEmpty()) emptyList()
-            else listOf(ScrapedEpisodes(titles = titles, urls = urls, source = name))
+            if (titles.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(ScrapedEpisodes(titles = titles, urls = urls, source = name))
+            }
         } catch (_: Exception) {
             emptyList()
         }
-    }
 
     private fun iframeUrls(html: String): List<String> {
         val page = Jsoup.parse(html)
-        return page.select("iframe[src]")
+        return page
+            .select("iframe[src]")
             .map { it.attr("src") }
             .filter { it.startsWith("http") }
             .sortedBy { if ("api.anivideo.net/cdn/" in it) 0 else 1 }
@@ -100,23 +108,27 @@ class AniTubePlugin : ScraperPlugin {
         episodeUrl: String,
         container: MutableList<PlayerSource>,
     ) {
-        val playerHtml = Http.getText(
-            iframeUrl,
-            headers = headers + mapOf(
-                "Referer" to episodeUrl,
-                "Sec-Fetch-Dest" to "iframe",
-                "Sec-Fetch-Mode" to "navigate",
-                "Sec-Fetch-Site" to "cross-site",
-            ),
-        )
+        val playerHtml =
+            Http.getText(
+                iframeUrl,
+                headers =
+                    headers +
+                        mapOf(
+                            "Referer" to episodeUrl,
+                            "Sec-Fetch-Dest" to "iframe",
+                            "Sec-Fetch-Mode" to "navigate",
+                            "Sec-Fetch-Site" to "cross-site",
+                        ),
+            )
         val hlsUrl = extractPlayerHls(playerHtml)
         val streamHeaders = mapOf("Referer" to episodeUrl, "User-Agent" to Http.USER_AGENT)
         if (hlsUrl != null) {
             PluginKit.storePlayerSource(container, hlsUrl, streamHeaders)
             return
         }
-        val tokenMatch = Regex("""blogger\.com/video\.g\?token=([^"'&<>\s]+)""")
-            .find(playerHtml)
+        val tokenMatch =
+            Regex("""blogger\.com/video\.g\?token=([^"'&<>\s]+)""")
+                .find(playerHtml)
         if (tokenMatch != null) {
             val resolved = BloggerResolver.resolveBloggerToken(tokenMatch.groupValues[1])
             if (resolved != null) {
@@ -129,7 +141,10 @@ class AniTubePlugin : ScraperPlugin {
         }
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         val html = Http.getText(url, headers = headers)
         val streamHeaders = mapOf("Referer" to url, "User-Agent" to Http.USER_AGENT)
         val hls = PluginKit.extractAnivideoHls(html)

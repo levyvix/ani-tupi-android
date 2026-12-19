@@ -32,10 +32,14 @@ data class AlAiring(
 )
 
 @Serializable
-data class AlName(val name: String? = null)
+data class AlName(
+    val name: String? = null,
+)
 
 @Serializable
-data class AlStudios(val nodes: List<AlName>? = null)
+data class AlStudios(
+    val nodes: List<AlName>? = null,
+)
 
 @Serializable
 data class AlListEntry(
@@ -58,10 +62,15 @@ data class AlRelationNode(
 )
 
 @Serializable
-data class AlRelationEdge(val relationType: String? = null, val node: AlRelationNode? = null)
+data class AlRelationEdge(
+    val relationType: String? = null,
+    val node: AlRelationNode? = null,
+)
 
 @Serializable
-data class AlRelations(val edges: List<AlRelationEdge>? = null)
+data class AlRelations(
+    val edges: List<AlRelationEdge>? = null,
+)
 
 @Serializable
 data class AlMedia(
@@ -115,31 +124,57 @@ data class AlViewer(
 )
 
 @Serializable
-data class AlPageInfo(val hasNextPage: Boolean = false, val currentPage: Int = 1)
+data class AlPageInfo(
+    val hasNextPage: Boolean = false,
+    val currentPage: Int = 1,
+)
 
 @Serializable
-data class AlMediaPage(val pageInfo: AlPageInfo? = null, val media: List<AlMedia>? = null)
+data class AlMediaPage(
+    val pageInfo: AlPageInfo? = null,
+    val media: List<AlMedia>? = null,
+)
 
 @Serializable
-data class AlListGroup(val name: String? = null, val status: String? = null, val entries: List<AlListEntry>? = null)
+data class AlListGroup(
+    val name: String? = null,
+    val status: String? = null,
+    val entries: List<AlListEntry>? = null,
+)
 
 @Serializable
-data class AlMediaListCollection(val lists: List<AlListGroup>? = null)
+data class AlMediaListCollection(
+    val lists: List<AlListGroup>? = null,
+)
 
 @Serializable
-data class AlPageData(val Page: AlMediaPage? = null, val Media: AlMedia? = null, val Viewer: AlViewer? = null, val MediaListCollection: AlMediaListCollection? = null)
+data class AlPageData(
+    val Page: AlMediaPage? = null,
+    val Media: AlMedia? = null,
+    val Viewer: AlViewer? = null,
+    val MediaListCollection: AlMediaListCollection? = null,
+)
 
 @Serializable
-data class AlSaveEntryData(val SaveMediaListEntry: AlListEntry? = null)
+data class AlSaveEntryData(
+    val SaveMediaListEntry: AlListEntry? = null,
+)
 
 @Serializable
-data class AlDeleteEntryData(val DeleteMediaListEntry: AlDeleted? = null)
+data class AlDeleteEntryData(
+    val DeleteMediaListEntry: AlDeleted? = null,
+)
 
 @Serializable
-data class AlDeleted(val deleted: Boolean? = null)
+data class AlDeleted(
+    val deleted: Boolean? = null,
+)
 
 @Serializable
-data class GraphQLError(val message: String? = null, val status: Int? = null)
+data class GraphQLError(
+    val message: String? = null,
+    val status: Int? = null,
+)
 
 @Serializable
 data class GraphQLResponse<T>(
@@ -147,13 +182,17 @@ data class GraphQLResponse<T>(
     val errors: List<GraphQLError>? = null,
 )
 
-enum class AlStatus(val raw: String, val label: String) {
+enum class AlStatus(
+    val raw: String,
+    val label: String,
+) {
     CURRENT("CURRENT", "Assistindo"),
     PLANNING("PLANNING", "Planejado"),
     COMPLETED("COMPLETED", "Concluído"),
     PAUSED("PAUSED", "Pausado"),
     DROPPED("DROPPED", "Dropado"),
-    REPEATING("REPEATING", "Reassistindo");
+    REPEATING("REPEATING", "Reassistindo"),
+    ;
 
     companion object {
         fun fromRaw(raw: String?): AlStatus? = entries.firstOrNull { it.raw == raw }

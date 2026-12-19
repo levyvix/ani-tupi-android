@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+class PlayerViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val container = (application as AniTupiApp).container
 
     data class State(
@@ -61,55 +63,63 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val request = s.request ?: return
         val episode = request.episodes.getOrNull(s.episodeIndex) ?: return
         loadJob?.cancel()
-        _state.value = s.copy(
-            episode = episode,
-            loading = true,
-            error = null,
-            sources = emptyList(),
-            sourceIndex = 0,
-            attempt = s.attempt + 1,
-        )
+        _state.value =
+            s.copy(
+                episode = episode,
+                loading = true,
+                error = null,
+                sources = emptyList(),
+                sourceIndex = 0,
+                attempt = s.attempt + 1,
+            )
         viewModelScope.launch {
             // History + AniList progress update run alongside source resolution.
             launch(Dispatchers.IO) { updateProgress(request, episode) }
             try {
-                val sources = if (request.offline) {
-                    listOf(PlayerSource(episode.url))
-                } else {
-                    withContext(Dispatchers.IO) {
-                        container.anime.playerSources(request.source, episode.url).map { source ->
-                            if (source.mimeType != null || source.url.contains("m3u8")) {
-                                source
-                            } else {
-                                val mime = Http.detectMimeType(source.url, source.headers)
-                                source.copy(mimeType = mime)
+                val sources =
+                    if (request.offline) {
+                        listOf(PlayerSource(episode.url))
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            container.anime.playerSources(request.source, episode.url).map { source ->
+                                if (source.mimeType != null || source.url.contains("m3u8")) {
+                                    source
+                                } else {
+                                    val mime = Http.detectMimeType(source.url, source.headers)
+                                    source.copy(mimeType = mime)
+                                }
                             }
                         }
                     }
-                }
                 if (sources.isEmpty()) {
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        error = "Nenhuma fonte reproduzível encontrada para este episódio",
-                    )
+                    _state.value =
+                        _state.value.copy(
+                            loading = false,
+                            error = "Nenhuma fonte reproduzível encontrada para este episódio",
+                        )
                 } else {
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        sources = sources,
-                        sourceIndex = 0,
-                        error = null,
-                    )
+                    _state.value =
+                        _state.value.copy(
+                            loading = false,
+                            sources = sources,
+                            sourceIndex = 0,
+                            error = null,
+                        )
                 }
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    error = e.message ?: "Falha ao extrair o vídeo",
-                )
+                _state.value =
+                    _state.value.copy(
+                        loading = false,
+                        error = e.message ?: "Falha ao extrair o vídeo",
+                    )
             }
         }
     }
 
-    private suspend fun updateProgress(request: PlaybackRequest, episode: Episode) {
+    private suspend fun updateProgress(
+        request: PlaybackRequest,
+        episode: Episode,
+    ) {
         val existing = container.history.find(request.source, request.animeUrl)
         val watched = ((existing?.watchedEpisodes ?: emptyList()) + episode.number).distinct().sorted()
         container.history.upsert(
@@ -165,12 +175,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun tryNextSource() {
         val s = _state.value
         if (s.sourceIndex + 1 < s.sources.size) {
-            _state.value = s.copy(
-                sourceIndex = s.sourceIndex + 1,
-                error = null,
-                attempt = s.attempt + 1,
-                notice = "Tentando fonte alternativa…",
-            )
+            _state.value =
+                s.copy(
+                    sourceIndex = s.sourceIndex + 1,
+                    error = null,
+                    attempt = s.attempt + 1,
+                    notice = "Tentando fonte alternativa…",
+                )
         } else if (s.hasNext) {
             nextEpisode()
         } else {
@@ -181,12 +192,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun onPlayerError(message: String) {
         val s = _state.value
         if (s.sourceIndex + 1 < s.sources.size) {
-            _state.value = s.copy(
-                sourceIndex = s.sourceIndex + 1,
-                attempt = s.attempt + 1,
-                notice = "Falha na fonte, tentando a próxima…",
-                error = null,
-            )
+            _state.value =
+                s.copy(
+                    sourceIndex = s.sourceIndex + 1,
+                    attempt = s.attempt + 1,
+                    notice = "Falha na fonte, tentando a próxima…",
+                    error = null,
+                )
         } else {
             _state.value = s.copy(error = message)
         }

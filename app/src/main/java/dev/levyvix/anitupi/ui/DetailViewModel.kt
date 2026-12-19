@@ -4,11 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
-import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
-import dev.levyvix.anitupi.data.model.AnimeMetadata
 import dev.levyvix.anitupi.data.model.AnimeSource
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.SearchRanking
@@ -16,7 +14,6 @@ import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,25 +66,31 @@ class DetailViewModel(
     fun load() {
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
-            val media = try {
-                resolveMedia()
-            } catch (_: Exception) {
-                null
-            }
-            val resolvedTitle = media?.displayTitle?.takeIf { it.isNotBlank() }
-                ?: initialTitle.orEmpty()
-            val explicit = if (initialSource != null && initialUrl != null) {
-                AnimeSource(initialUrl, initialSource)
-            } else null
-            _state.value = _state.value.copy(
-                loading = false,
-                media = media,
-                title = resolvedTitle,
-                sources = listOfNotNull(explicit),
-                loggedIn = container.anilistRepo.isLoggedIn,
-                binding = media?.let { container.airing.find(it.id) },
-                pendingAutoPlay = autoPlayEpisode,
-            )
+            val media =
+                try {
+                    resolveMedia()
+                } catch (_: Exception) {
+                    null
+                }
+            val resolvedTitle =
+                media?.displayTitle?.takeIf { it.isNotBlank() }
+                    ?: initialTitle.orEmpty()
+            val explicit =
+                if (initialSource != null && initialUrl != null) {
+                    AnimeSource(initialUrl, initialSource)
+                } else {
+                    null
+                }
+            _state.value =
+                _state.value.copy(
+                    loading = false,
+                    media = media,
+                    title = resolvedTitle,
+                    sources = listOfNotNull(explicit),
+                    loggedIn = container.anilistRepo.isLoggedIn,
+                    binding = media?.let { container.airing.find(it.id) },
+                    pendingAutoPlay = autoPlayEpisode,
+                )
             if (explicit != null) selectSource(explicit)
             // Sources stream in as each plugin answers; the first one starts loading
             // episodes immediately while the others are still being discovered.
@@ -101,19 +104,32 @@ class DetailViewModel(
             if (media != null) return media
         }
         val query = initialTitle?.takeIf { it.isNotBlank() } ?: return null
-        val cleaned = query
-            .replace(Regex("(?i)\\s*[-–|]?\\s*(todos os episódios|dublado|legendado)\\s*$"), "")
-            .trim()
-        val results = container.anilistRepo.search(cleaned).getOrNull().orEmpty()
+        val cleaned =
+            query
+                .replace(Regex("(?i)\\s*[-–|]?\\s*(todos os episódios|dublado|legendado)\\s*$"), "")
+                .trim()
+        val results =
+            container.anilistRepo
+                .search(cleaned)
+                .getOrNull()
+                .orEmpty()
         val best = results.maxByOrNull { SearchRanking.rank(cleaned, it.displayTitle) }
         if (best != null && SearchRanking.rank(cleaned, best.displayTitle) >= 60) return best
         // AniList search is fuzzy and usually still returns the right show first
         // (e.g. "Frieren e a Jornada para o Além" -> "Sousou no Frieren").
-        val queryWords = TextUtils.normalizeQuery(cleaned)
-            .split(" ").filter { it.length >= 4 }.toSet()
+        val queryWords =
+            TextUtils
+                .normalizeQuery(cleaned)
+                .split(" ")
+                .filter { it.length >= 4 }
+                .toSet()
         return results.firstOrNull { candidate ->
-            val titleWords = TextUtils.normalizeQuery(candidate.displayTitle)
-                .split(" ").filter { it.length >= 4 }.toSet()
+            val titleWords =
+                TextUtils
+                    .normalizeQuery(candidate.displayTitle)
+                    .split(" ")
+                    .filter { it.length >= 4 }
+                    .toSet()
             (queryWords intersect titleWords).isNotEmpty()
         }
     }
@@ -123,11 +139,12 @@ class DetailViewModel(
         title: String,
         initial: List<AnimeSource>,
     ) {
-        val queries = buildList {
-            if (title.isNotBlank()) add(title)
-            media?.title?.romaji?.let { if (it.isNotBlank() && it != title) add(it) }
-            media?.title?.english?.let { if (it.isNotBlank() && it != title) add(it) }
-        }.distinct()
+        val queries =
+            buildList {
+                if (title.isNotBlank()) add(title)
+                media?.title?.romaji?.let { if (it.isNotBlank() && it != title) add(it) }
+                media?.title?.english?.let { if (it.isNotBlank() && it != title) add(it) }
+            }.distinct()
         if (queries.isEmpty()) {
             _state.value = _state.value.copy(sourcesDone = true)
             return
@@ -161,35 +178,39 @@ class DetailViewModel(
     fun selectSource(source: AnimeSource) {
         val current = _state.value
         if (current.selectedSource == source && current.episodes.isNotEmpty()) return
-        _state.value = current.copy(
-            selectedSource = source,
-            episodes = emptyList(),
-            episodesLoading = true,
-            episodesError = null,
-        )
-        viewModelScope.launch {
-            val episodes = try {
-                withContext(Dispatchers.IO) {
-                    container.anime.episodes(
-                        source = source.source,
-                        animeTitle = _state.value.title,
-                        animeUrl = source.url,
-                        params = source.params,
-                    )
-                }
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    episodesLoading = false,
-                    episodesError = e.message ?: "Não foi possível carregar os episódios",
-                )
-                return@launch
-            }
-            if (_state.value.selectedSource != source) return@launch
-            _state.value = _state.value.copy(
-                episodesLoading = false,
-                episodes = episodes,
-                episodesError = if (episodes.isEmpty()) "Nenhum episódio encontrado nesta fonte" else null,
+        _state.value =
+            current.copy(
+                selectedSource = source,
+                episodes = emptyList(),
+                episodesLoading = true,
+                episodesError = null,
             )
+        viewModelScope.launch {
+            val episodes =
+                try {
+                    withContext(Dispatchers.IO) {
+                        container.anime.episodes(
+                            source = source.source,
+                            animeTitle = _state.value.title,
+                            animeUrl = source.url,
+                            params = source.params,
+                        )
+                    }
+                } catch (e: Exception) {
+                    _state.value =
+                        _state.value.copy(
+                            episodesLoading = false,
+                            episodesError = e.message ?: "Não foi possível carregar os episódios",
+                        )
+                    return@launch
+                }
+            if (_state.value.selectedSource != source) return@launch
+            _state.value =
+                _state.value.copy(
+                    episodesLoading = false,
+                    episodes = episodes,
+                    episodesError = if (episodes.isEmpty()) "Nenhum episódio encontrado nesta fonte" else null,
+                )
         }
     }
 
@@ -220,51 +241,66 @@ class DetailViewModel(
         )
     }
 
-    fun syncAniList(status: AlStatus? = null, progress: Int? = null, score: Double? = null) {
+    fun syncAniList(
+        status: AlStatus? = null,
+        progress: Int? = null,
+        score: Double? = null,
+    ) {
         val media = _state.value.media ?: return
         if (!container.anilistRepo.isLoggedIn) {
             _state.value = _state.value.copy(message = "Entre no AniList para sincronizar")
             return
         }
         viewModelScope.launch {
-            val desiredStatus = status
-                ?: if ((progress ?: 0) > 0) AlStatus.CURRENT else null
-            val desiredProgress = progress
-                ?: if (desiredStatus == AlStatus.COMPLETED) media.totalEpisodes.takeIf { it > 0 } else null
-            val result = container.anilistRepo.saveEntry(
-                mediaId = media.id,
-                status = desiredStatus,
-                progress = desiredProgress,
-                score = score,
-            )
-            result.onSuccess { entry ->
-                val updated = if (entry != null) {
-                    media.copy(mediaListEntry = entry.copy(media = media))
-                } else media
-                _state.value = _state.value.copy(
-                    media = updated,
-                    message = "Sincronizado com o AniList",
+            val desiredStatus =
+                status
+                    ?: if ((progress ?: 0) > 0) AlStatus.CURRENT else null
+            val desiredProgress =
+                progress
+                    ?: if (desiredStatus == AlStatus.COMPLETED) media.totalEpisodes.takeIf { it > 0 } else null
+            val result =
+                container.anilistRepo.saveEntry(
+                    mediaId = media.id,
+                    status = desiredStatus,
+                    progress = desiredProgress,
+                    score = score,
                 )
-            }.onFailure { e ->
-                _state.value = _state.value.copy(message = e.message ?: "Falha ao sincronizar")
-            }
+            result
+                .onSuccess { entry ->
+                    val updated =
+                        if (entry != null) {
+                            media.copy(mediaListEntry = entry.copy(media = media))
+                        } else {
+                            media
+                        }
+                    _state.value =
+                        _state.value.copy(
+                            media = updated,
+                            message = "Sincronizado com o AniList",
+                        )
+                }.onFailure { e ->
+                    _state.value = _state.value.copy(message = e.message ?: "Falha ao sincronizar")
+                }
         }
     }
 
     fun removeFromAniList() {
         val entry = _state.value.media?.mediaListEntry ?: return
         viewModelScope.launch {
-            container.anilistRepo.deleteEntry(entry.id).onSuccess {
-                val media = _state.value.media
-                if (media != null) {
-                    _state.value = _state.value.copy(
-                        media = media.copy(mediaListEntry = null),
-                        message = "Removido da sua lista",
-                    )
+            container.anilistRepo
+                .deleteEntry(entry.id)
+                .onSuccess {
+                    val media = _state.value.media
+                    if (media != null) {
+                        _state.value =
+                            _state.value.copy(
+                                media = media.copy(mediaListEntry = null),
+                                message = "Removido da sua lista",
+                            )
+                    }
+                }.onFailure { e ->
+                    _state.value = _state.value.copy(message = e.message ?: "Falha ao remover")
                 }
-            }.onFailure { e ->
-                _state.value = _state.value.copy(message = e.message ?: "Falha ao remover")
-            }
         }
     }
 
@@ -274,28 +310,31 @@ class DetailViewModel(
         if (episode.number in s.downloading) return
         _state.value = s.copy(downloading = s.downloading + episode.number)
         viewModelScope.launch {
-            val result = DownloadActions.enqueueEpisode(
-                context = getApplication(),
-                container = container,
-                animeTitle = s.title,
-                animeUrl = source.url,
-                source = source.source,
-                episodeUrl = episode.url,
-                episodeNumber = episode.number,
-                episodeTitle = episode.title,
-                anilistId = s.media?.id,
-                cover = s.media?.cover,
-                totalEpisodes = s.media?.totalEpisodes ?: s.episodes.size,
-            )
+            val result =
+                DownloadActions.enqueueEpisode(
+                    context = getApplication(),
+                    container = container,
+                    animeTitle = s.title,
+                    animeUrl = source.url,
+                    source = source.source,
+                    episodeUrl = episode.url,
+                    episodeNumber = episode.number,
+                    episodeTitle = episode.title,
+                    anilistId = s.media?.id,
+                    cover = s.media?.cover,
+                    totalEpisodes = s.media?.totalEpisodes ?: s.episodes.size,
+                )
             val current = _state.value
             val newDownloading = current.downloading - episode.number
-            _state.value = current.copy(
-                downloading = newDownloading,
-                message = result.fold(
-                    onSuccess = { "Episódio ${episode.number} adicionado aos downloads" },
-                    onFailure = { "Falha ao baixar: ${it.message}" },
-                ),
-            )
+            _state.value =
+                current.copy(
+                    downloading = newDownloading,
+                    message =
+                        result.fold(
+                            onSuccess = { "Episódio ${episode.number} adicionado aos downloads" },
+                            onFailure = { "Falha ao baixar: ${it.message}" },
+                        ),
+                )
         }
     }
 
@@ -320,26 +359,28 @@ class DetailViewModel(
         val source = s.selectedSource
         if (s.binding != null) {
             container.airing.upsert(s.binding.copy(enabled = !s.binding.enabled))
-            _state.value = s.copy(
-                binding = container.airing.find(media.id),
-                message = if (s.binding.enabled) "Monitoramento desligado" else "Monitoramento ligado",
-            )
+            _state.value =
+                s.copy(
+                    binding = container.airing.find(media.id),
+                    message = if (s.binding.enabled) "Monitoramento desligado" else "Monitoramento ligado",
+                )
             return
         }
         if (source == null) {
             _state.value = s.copy(message = "Escolha uma fonte primeiro")
             return
         }
-        val binding = AiringBinding(
-            anilistId = media.id,
-            title = s.title,
-            cover = media.cover,
-            source = source.source,
-            animeUrl = source.url,
-            params = source.params,
-            lastDownloadedEpisode = 0,
-            enabled = true,
-        )
+        val binding =
+            AiringBinding(
+                anilistId = media.id,
+                title = s.title,
+                cover = media.cover,
+                source = source.source,
+                animeUrl = source.url,
+                params = source.params,
+                lastDownloadedEpisode = 0,
+                enabled = true,
+            )
         container.airing.upsert(binding)
         _state.value = s.copy(binding = binding, message = "Monitoramento de novos episódios ligado")
     }
@@ -353,7 +394,10 @@ class DetailViewModel(
     }
 
     companion object {
-        fun parseRange(input: String, available: List<Int>): List<Int> {
+        fun parseRange(
+            input: String,
+            available: List<Int>,
+        ): List<Int> {
             val values = available.toSet()
             val text = input.trim().replace(" ", "")
             if (text.isEmpty()) return emptyList()

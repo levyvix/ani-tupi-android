@@ -15,7 +15,8 @@ class AniTupiApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         SingletonImageLoader.setSafe { context: PlatformContext ->
-            ImageLoader.Builder(context)
+            ImageLoader
+                .Builder(context)
                 .components { add(OkHttpNetworkFetcherFactory()) }
                 .crossfade(true)
                 .build()

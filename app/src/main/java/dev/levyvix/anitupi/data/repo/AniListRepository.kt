@@ -35,60 +35,66 @@ class AniListRepository(
     val isLoggedIn: Boolean get() = auth.token != null
 
     /** Accepts a raw token, a full URL or an `access_token=` fragment. */
-    suspend fun login(rawInput: String): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val token = parseToken(rawInput)
-            if (token.isBlank()) throw IllegalArgumentException("Token vazio")
-            val viewer = client.viewer(token)
-                ?: throw IllegalArgumentException("Token inválido ou expirado")
-            auth.saveToken(
-                AniListToken(
-                    accessToken = token,
-                    userId = viewer.id,
-                    userName = viewer.name,
-                    avatar = viewer.avatar?.best,
-                ),
-            )
-            _viewer.value = viewer
-            refreshLists()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            _error.value = e.message
-            Result.failure(e)
-        }
-    }
-
-    suspend fun refreshProfile() = withContext(Dispatchers.IO) {
-        val token = auth.token ?: return@withContext
-        try {
-            val viewer = client.viewer(token)
-            if (viewer != null) {
+    suspend fun login(rawInput: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val token = parseToken(rawInput)
+                if (token.isBlank()) throw IllegalArgumentException("Token vazio")
+                val viewer =
+                    client.viewer(token)
+                        ?: throw IllegalArgumentException("Token inválido ou expirado")
+                auth.saveToken(
+                    AniListToken(
+                        accessToken = token,
+                        userId = viewer.id,
+                        userName = viewer.name,
+                        avatar = viewer.avatar?.best,
+                    ),
+                )
                 _viewer.value = viewer
-                auth.updateProfile(viewer.id, viewer.name, viewer.avatar?.best)
+                refreshLists()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                _error.value = e.message
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            _error.value = e.message
         }
-    }
 
-    suspend fun refreshLists() = withContext(Dispatchers.IO) {
-        val token = auth.token ?: return@withContext
-        val userId = auth.state.value?.userId ?: _viewer.value?.id ?: return@withContext
-        _loading.value = true
-        try {
-            val entries = client.userLists(token, userId)
-            val grouped = AlStatus.entries.associateWith { status ->
-                entries.filter { it.status == status.raw && it.media != null }
-                    .sortedByDescending { it.updatedAt ?: 0L }
+    suspend fun refreshProfile() =
+        withContext(Dispatchers.IO) {
+            val token = auth.token ?: return@withContext
+            try {
+                val viewer = client.viewer(token)
+                if (viewer != null) {
+                    _viewer.value = viewer
+                    auth.updateProfile(viewer.id, viewer.name, viewer.avatar?.best)
+                }
+            } catch (e: Exception) {
+                _error.value = e.message
             }
-            _lists.value = grouped
-            _error.value = null
-        } catch (e: Exception) {
-            _error.value = e.message
-        } finally {
-            _loading.value = false
         }
-    }
+
+    suspend fun refreshLists() =
+        withContext(Dispatchers.IO) {
+            val token = auth.token ?: return@withContext
+            val userId = auth.state.value?.userId ?: _viewer.value?.id ?: return@withContext
+            _loading.value = true
+            try {
+                val entries = client.userLists(token, userId)
+                val grouped =
+                    AlStatus.entries.associateWith { status ->
+                        entries
+                            .filter { it.status == status.raw && it.media != null }
+                            .sortedByDescending { it.updatedAt ?: 0L }
+                    }
+                _lists.value = grouped
+                _error.value = null
+            } catch (e: Exception) {
+                _error.value = e.message
+            } finally {
+                _loading.value = false
+            }
+        }
 
     suspend fun refresh() {
         if (!isLoggedIn) return
@@ -96,66 +102,78 @@ class AniListRepository(
         refreshLists()
     }
 
-    suspend fun media(id: Int): AlMedia? = withContext(Dispatchers.IO) {
-        try {
-            client.media(id, auth.token)
-        } catch (e: Exception) {
-            _error.value = e.message
-            null
+    suspend fun media(id: Int): AlMedia? =
+        withContext(Dispatchers.IO) {
+            try {
+                client.media(id, auth.token)
+            } catch (e: Exception) {
+                _error.value = e.message
+                null
+            }
         }
-    }
 
-    suspend fun search(query: String): Result<List<AlMedia>> = withContext(Dispatchers.IO) {
-        try {
-            Result.success(client.search(query))
-        } catch (e: Exception) {
-            _error.value = e.message
-            Result.failure(e)
+    suspend fun search(query: String): Result<List<AlMedia>> =
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(client.search(query))
+            } catch (e: Exception) {
+                _error.value = e.message
+                Result.failure(e)
+            }
         }
-    }
 
     suspend fun saveEntry(
         mediaId: Int,
         status: AlStatus? = null,
         progress: Int? = null,
         score: Double? = null,
-    ): Result<AlListEntry?> = withContext(Dispatchers.IO) {
-        val token = auth.token ?: return@withContext Result.failure(IllegalStateException("Entre no AniList primeiro"))
-        try {
-            val entry = client.saveEntry(token, mediaId, status, progress, score)
-            refreshLists()
-            Result.success(entry)
-        } catch (e: Exception) {
-            _error.value = e.message
-            Result.failure(e)
+    ): Result<AlListEntry?> =
+        withContext(Dispatchers.IO) {
+            val token = auth.token ?: return@withContext Result.failure(IllegalStateException("Entre no AniList primeiro"))
+            try {
+                val entry = client.saveEntry(token, mediaId, status, progress, score)
+                refreshLists()
+                Result.success(entry)
+            } catch (e: Exception) {
+                _error.value = e.message
+                Result.failure(e)
+            }
         }
-    }
 
-    suspend fun deleteEntry(entryId: Int): Result<Unit> = withContext(Dispatchers.IO) {
-        val token = auth.token ?: return@withContext Result.failure(IllegalStateException("Entre no AniList primeiro"))
-        try {
-            client.deleteEntry(token, entryId)
-            refreshLists()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            _error.value = e.message
-            Result.failure(e)
+    suspend fun deleteEntry(entryId: Int): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val token = auth.token ?: return@withContext Result.failure(IllegalStateException("Entre no AniList primeiro"))
+            try {
+                client.deleteEntry(token, entryId)
+                refreshLists()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                _error.value = e.message
+                Result.failure(e)
+            }
         }
-    }
 
     /** Called after watching an episode; keeps the AniList progress in sync best-effort. */
-    suspend fun recordWatched(mediaId: Int, episode: Int, totalEpisodes: Int?) {
+    suspend fun recordWatched(
+        mediaId: Int,
+        episode: Int,
+        totalEpisodes: Int?,
+    ) {
         val token = auth.token ?: return
         withContext(Dispatchers.IO) {
             try {
-                val existing = _lists.value.values.flatten().firstOrNull { it.media?.id == mediaId }
+                val existing =
+                    _lists.value.values
+                        .flatten()
+                        .firstOrNull { it.media?.id == mediaId }
                 val current = existing?.progress ?: 0
                 val progress = maxOf(current, episode)
-                val status = when {
-                    totalEpisodes != null && totalEpisodes > 0 && progress >= totalEpisodes -> AlStatus.COMPLETED
-                    existing?.status == AlStatus.COMPLETED.raw && progress >= (totalEpisodes ?: Int.MAX_VALUE) -> AlStatus.COMPLETED
-                    else -> AlStatus.CURRENT
-                }
+                val status =
+                    when {
+                        totalEpisodes != null && totalEpisodes > 0 && progress >= totalEpisodes -> AlStatus.COMPLETED
+                        existing?.status == AlStatus.COMPLETED.raw && progress >= (totalEpisodes ?: Int.MAX_VALUE) -> AlStatus.COMPLETED
+                        else -> AlStatus.CURRENT
+                    }
                 client.saveEntry(token, mediaId, status, progress, null)
                 refreshLists()
             } catch (e: Exception) {

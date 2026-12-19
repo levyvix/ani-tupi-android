@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.levyvix.anitupi.data.repo.AniListRepository
@@ -86,35 +85,44 @@ class AniListAuthActivity : ComponentActivity() {
                             WebView(ctx).apply {
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
-                                webViewClient = object : WebViewClient() {
-                                    private fun handle(url: String?): Boolean {
-                                        if (url != null && "access_token=" in url) {
-                                            val token = AniListRepository.parseToken(url)
-                                            if (token.isNotBlank()) {
-                                                val data = Intent().putExtra(EXTRA_TOKEN, token)
-                                                setResult(RESULT_OK, data)
-                                                finish()
-                                                return true
+                                webViewClient =
+                                    object : WebViewClient() {
+                                        private fun handle(url: String?): Boolean {
+                                            if (url != null && "access_token=" in url) {
+                                                val token = AniListRepository.parseToken(url)
+                                                if (token.isNotBlank()) {
+                                                    val data = Intent().putExtra(EXTRA_TOKEN, token)
+                                                    setResult(RESULT_OK, data)
+                                                    finish()
+                                                    return true
+                                                }
                                             }
+                                            return false
                                         }
-                                        return false
-                                    }
 
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                        super.onPageStarted(view, url, favicon)
-                                        if (!handle(url)) loading = true
-                                    }
+                                        override fun onPageStarted(
+                                            view: WebView?,
+                                            url: String?,
+                                            favicon: android.graphics.Bitmap?,
+                                        ) {
+                                            super.onPageStarted(view, url, favicon)
+                                            if (!handle(url)) loading = true
+                                        }
 
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        super.onPageFinished(view, url)
-                                        loading = false
-                                        handle(url)
-                                    }
+                                        override fun onPageFinished(
+                                            view: WebView?,
+                                            url: String?,
+                                        ) {
+                                            super.onPageFinished(view, url)
+                                            loading = false
+                                            handle(url)
+                                        }
 
-                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                        return handle(request?.url?.toString())
+                                        override fun shouldOverrideUrlLoading(
+                                            view: WebView?,
+                                            request: WebResourceRequest?,
+                                        ): Boolean = handle(request?.url?.toString())
                                     }
-                                }
                                 loadUrl(AniListRepository.AUTH_URL)
                             }
                         },

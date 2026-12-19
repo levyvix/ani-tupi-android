@@ -20,23 +20,42 @@ class OtakulogiaPlugin : ScraperPlugin {
 
     private val baseUrl = "https://otakulogia.com"
     private val apiUrl = "https://api.otakulogia.com/graphql"
-    private val headers = PluginKit.defaultHeaders + mapOf(
-        "Content-Type" to "application/json",
-        "Origin" to baseUrl,
-        "Referer" to "$baseUrl/",
-    )
+    private val headers =
+        PluginKit.defaultHeaders +
+            mapOf(
+                "Content-Type" to "application/json",
+                "Origin" to baseUrl,
+                "Referer" to "$baseUrl/",
+            )
 
     private val watchRegex = Regex("""/watch/(\d+)""")
     private val epNumRegex = Regex("""\bEP\.?\s*(\d+)""", RegexOption.IGNORE_CASE)
     private val seasonNameRegex = Regex("""(?:temporada|\bt)\s*0*(\d+)""", RegexOption.IGNORE_CASE)
     private val partNameRegex = Regex("""\bparte\s+([ivx]+|\d+)\b""", RegexOption.IGNORE_CASE)
 
-    private val romanValues = mapOf(
-        "i" to 1, "ii" to 2, "iii" to 3, "iv" to 4, "v" to 5,
-        "vi" to 6, "vii" to 7, "viii" to 8, "ix" to 9, "x" to 10,
-        "xi" to 11, "xii" to 12, "xiii" to 13, "xiv" to 14, "xv" to 15,
-        "xvi" to 16, "xvii" to 17, "xviii" to 18, "xix" to 19, "xx" to 20,
-    )
+    private val romanValues =
+        mapOf(
+            "i" to 1,
+            "ii" to 2,
+            "iii" to 3,
+            "iv" to 4,
+            "v" to 5,
+            "vi" to 6,
+            "vii" to 7,
+            "viii" to 8,
+            "ix" to 9,
+            "x" to 10,
+            "xi" to 11,
+            "xii" to 12,
+            "xiii" to 13,
+            "xiv" to 14,
+            "xv" to 15,
+            "xvi" to 16,
+            "xvii" to 17,
+            "xviii" to 18,
+            "xix" to 19,
+            "xx" to 20,
+        )
 
     private val searchAnimesQuery = """query SearchAnimes(${'$'}input: SearchAnimesInput) {
     searchAnimes(input: ${'$'}input) {
@@ -76,14 +95,17 @@ class OtakulogiaPlugin : ScraperPlugin {
         return null
     }
 
-    private fun jsonStringOrEmpty(element: JsonElement?): String =
-        jsonText(element).orEmpty()
+    private fun jsonStringOrEmpty(element: JsonElement?): String = jsonText(element).orEmpty()
 
-    private fun gql(query: String, variables: JsonObject): JsonObject? {
-        val payload = buildJsonObject {
-            put("query", JsonPrimitive(query))
-            put("variables", variables)
-        }
+    private fun gql(
+        query: String,
+        variables: JsonObject,
+    ): JsonObject? {
+        val payload =
+            buildJsonObject {
+                put("query", JsonPrimitive(query))
+                put("variables", variables)
+            }
         val text = Http.postJson(apiUrl, payload.toString(), headers = headers)
         val root = Http.json.parseToJsonElement(text) as? JsonObject ?: return null
         return root["data"] as? JsonObject
@@ -93,11 +115,12 @@ class OtakulogiaPlugin : ScraperPlugin {
         if (raw == null || raw is JsonNull) return emptyList()
         if (raw is JsonPrimitive) {
             if (!raw.isString) return emptyList()
-            val parsed = try {
-                Http.json.parseToJsonElement(raw.content)
-            } catch (_: Exception) {
-                return emptyList()
-            }
+            val parsed =
+                try {
+                    Http.json.parseToJsonElement(raw.content)
+                } catch (_: Exception) {
+                    return emptyList()
+                }
             return extractRecords(parsed)
         }
         return extractRecords(raw)
@@ -113,12 +136,18 @@ class OtakulogiaPlugin : ScraperPlugin {
         return emptyList()
     }
 
-    private fun episodeNumber(label: String, fallback: Int): Int {
+    private fun episodeNumber(
+        label: String,
+        fallback: Int,
+    ): Int {
         val match = epNumRegex.find(label)
         return match?.groupValues?.get(1)?.toIntOrNull() ?: fallback
     }
 
-    private fun resolveCid(url: String, params: Map<String, String>?): String? {
+    private fun resolveCid(
+        url: String,
+        params: Map<String, String>?,
+    ): String? {
         val fromParams = params?.get("cid")
         if (!fromParams.isNullOrEmpty()) return fromParams
         return Regex("""/anime/(\d+)""").find(url)?.groupValues?.get(1)
@@ -141,7 +170,11 @@ class OtakulogiaPlugin : ScraperPlugin {
         return seasonMatch?.groupValues?.get(1)?.toIntOrNull()
     }
 
-    private fun flatEntry(cid: String, slug: String, title: String): AnimeMetadata =
+    private fun flatEntry(
+        cid: String,
+        slug: String,
+        title: String,
+    ): AnimeMetadata =
         AnimeMetadata(
             title = title,
             url = "$baseUrl/anime/$slug",
@@ -163,19 +196,21 @@ class OtakulogiaPlugin : ScraperPlugin {
         val seasonName = jsonStringOrEmpty(seasonData["name"]).trim()
         val language = languageOf(seasonName)
         val season = effectiveSeason(seasonName)
-        val displayTitle = if (season == null) {
-            seasonName.ifEmpty { title }
-        } else {
-            var base = if (season == 1 && language == "Legendado") {
-                title
+        val displayTitle =
+            if (season == null) {
+                seasonName.ifEmpty { title }
             } else {
-                "$title Temporada $season"
+                var base =
+                    if (season == 1 && language == "Legendado") {
+                        title
+                    } else {
+                        "$title Temporada $season"
+                    }
+                if (language.isNotEmpty() && base != title) {
+                    base = "$base $language"
+                }
+                base
             }
-            if (language.isNotEmpty() && base != title) {
-                base = "$base $language"
-            }
-            base
-        }
 
         val params = LinkedHashMap<String, String>()
         params["cid"] = cid
@@ -218,12 +253,14 @@ class OtakulogiaPlugin : ScraperPlugin {
     }
 
     private fun slugifyTitle(title: String): String =
-        asciiFold(title).lowercase()
+        asciiFold(title)
+            .lowercase()
             .replace(Regex("""[^a-z0-9]+"""), "-")
             .trim('-')
 
     private fun normalizedWords(text: String): String =
-        Regex("""[a-z0-9]+""").findAll(asciiFold(text).lowercase())
+        Regex("""[a-z0-9]+""")
+            .findAll(asciiFold(text).lowercase())
             .joinToString(" ") { it.value }
 
     private fun tokenCandidates(query: String): List<String> {
@@ -255,7 +292,10 @@ class OtakulogiaPlugin : ScraperPlugin {
         return catalogs
     }
 
-    private fun levenshteinDistance(a: String, b: String): Int {
+    private fun levenshteinDistance(
+        a: String,
+        b: String,
+    ): Int {
         if (a == b) return 0
         if (a.isEmpty()) return b.length
         if (b.isEmpty()) return a.length
@@ -278,7 +318,10 @@ class OtakulogiaPlugin : ScraperPlugin {
         return previous[b.length]
     }
 
-    private fun similarityRatio(a: String, b: String): Double {
+    private fun similarityRatio(
+        a: String,
+        b: String,
+    ): Double {
         val maxLen = maxOf(a.length, b.length)
         if (maxLen == 0) return 1.0
         return 1.0 - levenshteinDistance(a, b).toDouble() / maxLen.toDouble()
@@ -302,18 +345,19 @@ class OtakulogiaPlugin : ScraperPlugin {
     }
 
     private fun searchCatalogs(query: String): List<Triple<String, String, String>> {
-        val data = gql(
-            searchAnimesQuery,
-            buildJsonObject {
-                put(
-                    "input",
-                    buildJsonObject {
-                        put("query", JsonPrimitive(query))
-                        put("limit", JsonPrimitive(20))
-                    },
-                )
-            },
-        )
+        val data =
+            gql(
+                searchAnimesQuery,
+                buildJsonObject {
+                    put(
+                        "input",
+                        buildJsonObject {
+                            put("query", JsonPrimitive(query))
+                            put("limit", JsonPrimitive(20))
+                        },
+                    )
+                },
+            )
         val searchAnimes = data?.get("searchAnimes") as? JsonObject
         val items = searchAnimes?.get("items")
         return catalogsFromItems(items)
@@ -321,11 +365,12 @@ class OtakulogiaPlugin : ScraperPlugin {
 
     private fun tokenFallbackCatalogs(query: String): List<Triple<String, String, String>> {
         for (token in tokenCandidates(query)) {
-            val catalogs = try {
-                searchCatalogs(token)
-            } catch (_: Exception) {
-                continue
-            }
+            val catalogs =
+                try {
+                    searchCatalogs(token)
+                } catch (_: Exception) {
+                    continue
+                }
             if (catalogs.isEmpty()) continue
             val ranked = rankCatalogs(catalogs, query)
             val deduped = mutableListOf<Triple<String, String, String>>()
@@ -340,18 +385,23 @@ class OtakulogiaPlugin : ScraperPlugin {
         return emptyList()
     }
 
-    private fun metadataFromCatalog(cid: String, slug: String, title: String): List<AnimeMetadata> {
-        val data = try {
-            val cidInt = cid.toInt()
-            gql(
-                animeSeasonsQuery,
-                buildJsonObject {
-                    put("upstreamCid", JsonPrimitive(cidInt))
-                },
-            )
-        } catch (_: Exception) {
-            return listOf(flatEntry(cid, slug, title))
-        }
+    private fun metadataFromCatalog(
+        cid: String,
+        slug: String,
+        title: String,
+    ): List<AnimeMetadata> {
+        val data =
+            try {
+                val cidInt = cid.toInt()
+                gql(
+                    animeSeasonsQuery,
+                    buildJsonObject {
+                        put("upstreamCid", JsonPrimitive(cidInt))
+                    },
+                )
+            } catch (_: Exception) {
+                return listOf(flatEntry(cid, slug, title))
+            }
         val catalog = data?.get("animeCatalogDetail") as? JsonObject
         val seasons = catalog?.get("seasons")
         return metadataFromSeasons(cid, slug, title, seasons)
@@ -373,10 +423,11 @@ class OtakulogiaPlugin : ScraperPlugin {
         val slug = slugifyTitle(query)
         if (slug.isEmpty()) return emptyList()
         return try {
-            val data = gql(
-                animeBySlugQuery,
-                buildJsonObject { put("slug", JsonPrimitive(slug)) },
-            )
+            val data =
+                gql(
+                    animeBySlugQuery,
+                    buildJsonObject { put("slug", JsonPrimitive(slug)) },
+                )
             val anime = data?.get("animeBySlug") as? JsonObject ?: return emptyList()
             val cidText = jsonText(anime["upstreamCid"])
             val title = jsonStringOrEmpty(anime["name"]).trim()
@@ -392,17 +443,24 @@ class OtakulogiaPlugin : ScraperPlugin {
         }
     }
 
-    private fun pickTemporada(cid: String, requestedSeason: Int?): Pair<Int?, Int> {
-        val data = gql(
-            animeSeasonsQuery,
-            buildJsonObject { put("upstreamCid", JsonPrimitive(cid.toInt())) },
-        )
+    private fun pickTemporada(
+        cid: String,
+        requestedSeason: Int?,
+    ): Pair<Int?, Int> {
+        val data =
+            gql(
+                animeSeasonsQuery,
+                buildJsonObject { put("upstreamCid", JsonPrimitive(cid.toInt())) },
+            )
         val catalog = data?.get("animeCatalogDetail") as? JsonObject
         val seasons = catalog?.get("seasons") as? JsonArray
-        val candidates = seasons?.mapNotNull { it as? JsonObject }?.filter { season ->
-            val tid = season["upstreamTid"]
-            tid != null && tid !is JsonNull
-        }.orEmpty()
+        val candidates =
+            seasons
+                ?.mapNotNull { it as? JsonObject }
+                ?.filter { season ->
+                    val tid = season["upstreamTid"]
+                    tid != null && tid !is JsonNull
+                }.orEmpty()
         if (candidates.isEmpty()) return Pair(null, 1)
 
         fun seasonOf(season: JsonObject): Int {
@@ -431,17 +489,19 @@ class OtakulogiaPlugin : ScraperPlugin {
             // fall through to slug/token fallbacks
         }
         if (catalogs.isEmpty()) {
-            val slugResults = try {
-                metadataFromSlugSearch(query)
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val slugResults =
+                try {
+                    metadataFromSlugSearch(query)
+                } catch (_: Exception) {
+                    emptyList()
+                }
             if (slugResults.isNotEmpty()) return slugResults
-            catalogs = try {
-                tokenFallbackCatalogs(query)
-            } catch (_: Exception) {
-                emptyList()
-            }
+            catalogs =
+                try {
+                    tokenFallbackCatalogs(query)
+                } catch (_: Exception) {
+                    emptyList()
+                }
         }
         return try {
             expandCatalogs(catalogs)
@@ -465,11 +525,12 @@ class OtakulogiaPlugin : ScraperPlugin {
                 val tidRaw = params["tid"]
                 if (tidRaw != null) tidParam = tidRaw.toInt()
             }
-            val (tid, season) = if (tidParam != null) {
-                Pair(tidParam, requestedSeason ?: 1)
-            } else {
-                pickTemporada(cid, requestedSeason)
-            }
+            val (tid, season) =
+                if (tidParam != null) {
+                    Pair(tidParam, requestedSeason ?: 1)
+                } else {
+                    pickTemporada(cid, requestedSeason)
+                }
             fetchCatalogEpisodes(cid, tid, season)
         } catch (_: Exception) {
             emptyList()
@@ -481,10 +542,11 @@ class OtakulogiaPlugin : ScraperPlugin {
         tid: Int?,
         season: Int,
     ): List<ScrapedEpisodes> {
-        val variables = buildJsonObject {
-            put("upstreamCid", JsonPrimitive(cid.toInt()))
-            if (tid != null) put("upstreamTid", JsonPrimitive(tid))
-        }
+        val variables =
+            buildJsonObject {
+                put("upstreamCid", JsonPrimitive(cid.toInt()))
+                if (tid != null) put("upstreamTid", JsonPrimitive(tid))
+            }
         val data = gql(animeCatalogDetailQuery, variables)
         val catalog = data?.get("animeCatalogDetail") as? JsonObject ?: return emptyList()
         val episodesByNumber = LinkedHashMap<Int, String>()
@@ -514,32 +576,38 @@ class OtakulogiaPlugin : ScraperPlugin {
         )
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         try {
-            val match = watchRegex.find(url)
-                ?: throw PluginException("URL de episódio inválida: $url")
+            val match =
+                watchRegex.find(url)
+                    ?: throw PluginException("URL de episódio inválida: $url")
             val videoId = match.groupValues[1]
 
-            val data = gql(
-                singleQuery,
-                buildJsonObject {
-                    put(
-                        "input",
-                        buildJsonObject { put("videoId", JsonPrimitive(videoId)) },
-                    )
-                },
-            )
+            val data =
+                gql(
+                    singleQuery,
+                    buildJsonObject {
+                        put(
+                            "input",
+                            buildJsonObject { put("videoId", JsonPrimitive(videoId)) },
+                        )
+                    },
+                )
             val records = unwrap(data?.get("SingleVideo"))
             if (records.isEmpty()) {
                 throw PluginException("SingleVideo não retornou vídeo para $videoId")
             }
 
             val video = records.first()
-            val candidates = listOf(
-                video["video_url_fhd"],
-                video["video_url"],
-                video["video_url_sd"],
-            )
+            val candidates =
+                listOf(
+                    video["video_url_fhd"],
+                    video["video_url"],
+                    video["video_url_sd"],
+                )
             var stored = false
             for (candidateElement in candidates) {
                 val candidate = jsonText(candidateElement)

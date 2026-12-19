@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,10 +50,11 @@ fun HairlineCard(
 ) {
     val colors = LocalAniColors.current
     val shape = RoundedCornerShape(Dimens.cardRadius)
-    val base = modifier
-        .clip(shape)
-        .background(colors.surface)
-        .border(1.dp, colors.border, shape)
+    val base =
+        modifier
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.border, shape)
     Box(base.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         Box(Modifier.padding(contentPadding)) { content() }
     }
@@ -74,13 +74,16 @@ fun PrimaryButton(
         modifier = modifier.height(44.dp),
         enabled = enabled,
         shape = RoundedCornerShape(Dimens.smallRadius),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colors.accent,
-            contentColor = colors.onAccent,
-            disabledContainerColor = colors.surfaceRaised,
-            disabledContentColor = colors.textTertiary,
-        ),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colors.accent,
+                contentColor = colors.onAccent,
+                disabledContainerColor = colors.surfaceRaised,
+                disabledContentColor = colors.textTertiary,
+            ),
+        contentPadding =
+            androidx.compose.foundation.layout
+                .PaddingValues(horizontal = 16.dp),
     ) {
         if (icon != null) {
             Icon(icon, null, modifier = Modifier.size(18.dp))
@@ -106,7 +109,9 @@ fun SecondaryButton(
         shape = RoundedCornerShape(Dimens.smallRadius),
         border = BorderStroke(1.dp, colors.borderStrong),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+        contentPadding =
+            androidx.compose.foundation.layout
+                .PaddingValues(horizontal = 14.dp),
     ) {
         if (icon != null) {
             Icon(icon, null, modifier = Modifier.size(18.dp))
@@ -196,7 +201,10 @@ fun CoverImage(
 }
 
 @Composable
-fun LoadingState(modifier: Modifier = Modifier, label: String? = null) {
+fun LoadingState(
+    modifier: Modifier = Modifier,
+    label: String? = null,
+) {
     val colors = LocalAniColors.current
     Column(
         modifier.fillMaxWidth().padding(32.dp),
@@ -229,7 +237,10 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -252,7 +263,11 @@ fun EmptyState(
 }
 
 @Composable
-fun ErrorState(message: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun ErrorState(
+    message: String,
+    onRetry: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAniColors.current
     Column(
         modifier.fillMaxWidth().padding(24.dp),
@@ -272,7 +287,11 @@ fun ErrorState(message: String, onRetry: (() -> Unit)? = null, modifier: Modifie
 }
 
 @Composable
-fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+fun ScreenTitle(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAniColors.current
     Column(modifier) {
         Text(
@@ -335,7 +354,11 @@ fun PosterTile(
 }
 
 @Composable
-fun TopBarAction(icon: ImageVector, contentDescription: String?, onClick: () -> Unit) {
+fun TopBarAction(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+) {
     IconButton(onClick = onClick) {
         Icon(icon, contentDescription, tint = LocalAniColors.current.text)
     }
@@ -352,7 +375,11 @@ fun DividerLine(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun StatBlock(label: String, value: String, modifier: Modifier = Modifier) {
+fun StatBlock(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalAniColors.current
     Column(modifier) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = colors.text, fontWeight = FontWeight.SemiBold)

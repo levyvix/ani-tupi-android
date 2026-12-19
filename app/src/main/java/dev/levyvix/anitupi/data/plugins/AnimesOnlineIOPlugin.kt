@@ -18,22 +18,29 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
     private val baseUrl = "https://animesonline.io"
     private val headers = PluginKit.defaultHeaders
 
-    private val iframeSrcRegex = Regex(
-        """<iframe[^>]+src=["']((?:https?:)?//[^"']+)["']""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val iframeSrcRegex =
+        Regex(
+            """<iframe[^>]+src=["']((?:https?:)?//[^"']+)["']""",
+            RegexOption.IGNORE_CASE,
+        )
     private val urlRegex = Regex("""^(?:https?:)?//""", RegexOption.IGNORE_CASE)
-    private val juicyCallRegex = Regex(
-        """\}\w+\((\[.*?\]),(\[[\d,\s]*\]),"([^"]+)"\)""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
+    private val juicyCallRegex =
+        Regex(
+            """\}\w+\((\[.*?\]),(\[[\d,\s]*\]),"([^"]+)"\)""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
     private val jwSourcesRegex = Regex("""sources:\s*(\[.*?\])\s*,?\n""")
-    private val anidriveSourcesRegex = Regex(
-        "\"sources\":(\\[.*?\\]),\"tracks\"",
-        RegexOption.DOT_MATCHES_ALL,
-    )
+    private val anidriveSourcesRegex =
+        Regex(
+            "\"sources\":(\\[.*?\\]),\"tracks\"",
+            RegexOption.DOT_MATCHES_ALL,
+        )
 
-    private data class EpisodeEntry(val num: Double, val title: String, val url: String)
+    private data class EpisodeEntry(
+        val num: Double,
+        val title: String,
+        val url: String,
+    )
 
     override fun searchAnime(query: String): List<AnimeMetadata> {
         val results = mutableListOf<AnimeMetadata>()
@@ -75,11 +82,12 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
                 val titleEl = li.selectFirst(".epl-title")
                 val numText = numEl?.text()?.trim().orEmpty()
                 val num = numText.toDoubleOrNull() ?: 0.0
-                val title = if (titleEl != null) {
-                    titleEl.text().trim()
-                } else {
-                    "Episódio $numText".trim()
-                }
+                val title =
+                    if (titleEl != null) {
+                        titleEl.text().trim()
+                    } else {
+                        "Episódio $numText".trim()
+                    }
                 episodes.add(EpisodeEntry(num, title, epUrl))
             }
 
@@ -95,20 +103,25 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
         }
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
-        val html = try {
-            Http.getText(url, headers = headers)
-        } catch (_: Exception) {
-            return
-        }
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
+        val html =
+            try {
+                Http.getText(url, headers = headers)
+            } catch (_: Exception) {
+                return
+            }
         val soup = Jsoup.parse(html)
         val streamHeaders = mapOf("Referer" to url, "User-Agent" to Http.USER_AGENT)
         for (embed in extractEmbedUrls(soup)) {
-            val streams = try {
-                resolveEmbedStreams(embed, url)
-            } catch (_: Exception) {
-                continue
-            }
+            val streams =
+                try {
+                    resolveEmbedStreams(embed, url)
+                } catch (_: Exception) {
+                    continue
+                }
             for (stream in streams) {
                 PluginKit.storePlayerSource(container, stream, streamHeaders)
             }
@@ -155,14 +168,19 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
         return null
     }
 
-    private fun resolveEmbedStreams(embedUrl: String, referer: String? = null): List<String> {
-        val fetchHeaders = headers + mapOf(
-            "Referer" to (referer ?: "$baseUrl/"),
-            "Sec-Fetch-Dest" to "iframe",
-            "Sec-Fetch-Mode" to "navigate",
-            "Sec-Fetch-Site" to "cross-site",
-            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        )
+    private fun resolveEmbedStreams(
+        embedUrl: String,
+        referer: String? = null,
+    ): List<String> {
+        val fetchHeaders =
+            headers +
+                mapOf(
+                    "Referer" to (referer ?: "$baseUrl/"),
+                    "Sec-Fetch-Dest" to "iframe",
+                    "Sec-Fetch-Mode" to "navigate",
+                    "Sec-Fetch-Site" to "cross-site",
+                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                )
         val responseText = Http.getText(embedUrl, headers = fetchHeaders)
         val streams = mutableListOf<String>()
         for (payload in decodeAllJuicyPayloads(responseText)) {
@@ -182,11 +200,12 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
     private fun extractSourcesFromPayload(payload: String): List<JsonObject> {
         for (pattern in listOf(anidriveSourcesRegex, jwSourcesRegex)) {
             val match = pattern.find(payload) ?: continue
-            val parsed = try {
-                Http.json.parseToJsonElement(match.groupValues[1])
-            } catch (_: Exception) {
-                continue
-            }
+            val parsed =
+                try {
+                    Http.json.parseToJsonElement(match.groupValues[1])
+                } catch (_: Exception) {
+                    continue
+                }
             if (parsed is JsonArray) {
                 return parsed.mapNotNull { it as? JsonObject }
             }
@@ -198,10 +217,12 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
         val payloads = mutableListOf<String>()
         for (m in juicyCallRegex.findAll(html)) {
             try {
-                val piecesEl = Http.json.parseToJsonElement(m.groupValues[1]) as? JsonArray
-                    ?: continue
-                val indicesEl = Http.json.parseToJsonElement(m.groupValues[2]) as? JsonArray
-                    ?: continue
+                val piecesEl =
+                    Http.json.parseToJsonElement(m.groupValues[1]) as? JsonArray
+                        ?: continue
+                val indicesEl =
+                    Http.json.parseToJsonElement(m.groupValues[2]) as? JsonArray
+                        ?: continue
                 val joined = StringBuilder()
                 var valid = true
                 for (indexEl in indicesEl) {
@@ -221,9 +242,10 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
                 val data = Base64.getMimeDecoder().decode(joined.toString())
                 val key = Base64.getMimeDecoder().decode(m.groupValues[3])
                 if (key.isEmpty()) continue
-                val decoded = ByteArray(data.size) { i ->
-                    (data[i].toInt() xor key[i % key.size].toInt()).toByte()
-                }
+                val decoded =
+                    ByteArray(data.size) { i ->
+                        (data[i].toInt() xor key[i % key.size].toInt()).toByte()
+                    }
                 payloads.add(String(decoded, Charsets.UTF_8))
             } catch (_: Exception) {
                 continue
@@ -233,19 +255,25 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
     }
 
     private fun followRedirector(url: String): String? {
-        val host = try {
-            java.net.URI(url).host?.lowercase()
-        } catch (_: Exception) {
-            null
-        }
+        val host =
+            try {
+                java.net
+                    .URI(url)
+                    .host
+                    ?.lowercase()
+            } catch (_: Exception) {
+                null
+            }
         if (host != "redirector.googlevideo.com") return url
         try {
-            val request = okhttp3.Request.Builder()
-                .url(url)
-                .header("User-Agent", Http.USER_AGENT)
-                .header("Referer", "https://anidrive.click/")
-                .header("Range", "bytes=0-")
-                .build()
+            val request =
+                okhttp3.Request
+                    .Builder()
+                    .url(url)
+                    .header("User-Agent", Http.USER_AGENT)
+                    .header("Referer", "https://anidrive.click/")
+                    .header("Range", "bytes=0-")
+                    .build()
             Http.client.newCall(request).execute().use { response ->
                 val contentType = response.header("Content-Type").orEmpty()
                 if ((response.code == 200 || response.code == 206) &&
@@ -260,6 +288,5 @@ class AnimesOnlineIOPlugin : ScraperPlugin {
         return null
     }
 
-    private fun normalizeUrl(url: String): String =
-        if (url.startsWith("//")) "https:$url" else url
+    private fun normalizeUrl(url: String): String = if (url.startsWith("//")) "https:$url" else url
 }

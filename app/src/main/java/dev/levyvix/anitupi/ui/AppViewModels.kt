@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
 import dev.levyvix.anitupi.AppContainer
 import dev.levyvix.anitupi.airing.AiringScheduler
 import dev.levyvix.anitupi.data.anilist.AlListEntry
@@ -15,12 +17,10 @@ import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.SearchHit
-import dev.levyvix.anitupi.data.plugins.ScraperPlugin
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.data.plugins.ScraperPlugin
 import dev.levyvix.anitupi.download.DownloadMeta
 import dev.levyvix.anitupi.download.Downloads
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.offline.Download
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,7 +31,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class HomeViewModel(private val container: AppContainer) : ViewModel() {
+class HomeViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     data class State(
         val loading: Boolean = true,
         val refreshing: Boolean = false,
@@ -46,8 +48,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<State> = _state.asStateFlow()
     val history: StateFlow<List<HistoryEntry>> = container.history.state
     val token: StateFlow<AniListToken?> = container.auth.state
+    val updateState: StateFlow<dev.levyvix.anitupi.data.update.UpdateState> = container.updates.state
 
     init {
+        container.updates.silentCheckIfDue()
         refresh()
     }
 
@@ -56,26 +60,29 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         _state.value = _state.value.copy(refreshing = true, error = null)
         viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    Triple(
-                        container.anilist.trending(),
-                        container.anilist.popularThisSeason(),
-                        container.anilist.airingNow(),
+                val result =
+                    withContext(Dispatchers.IO) {
+                        Triple(
+                            container.anilist.trending(),
+                            container.anilist.popularThisSeason(),
+                            container.anilist.airingNow(),
+                        )
+                    }
+                _state.value =
+                    _state.value.copy(
+                        loading = false,
+                        refreshing = false,
+                        trending = result.first,
+                        seasonal = result.second,
+                        airing = result.third,
                     )
-                }
-                _state.value = _state.value.copy(
-                    loading = false,
-                    refreshing = false,
-                    trending = result.first,
-                    seasonal = result.second,
-                    airing = result.third,
-                )
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    refreshing = false,
-                    error = e.message ?: "Não foi possível falar com o AniList",
-                )
+                _state.value =
+                    _state.value.copy(
+                        loading = false,
+                        refreshing = false,
+                        error = e.message ?: "Não foi possível falar com o AniList",
+                    )
             }
             if (container.anilistRepo.isLoggedIn) container.anilistRepo.refresh()
         }
@@ -94,7 +101,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-class SearchViewModel(private val container: AppContainer) : ViewModel() {
+class SearchViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     val pluginNames: Map<String, String> = container.plugins.all.associate { it.name to it.displayName }
 
     data class State(
@@ -124,43 +133,51 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         val query = _state.value.query.trim()
         if (query.isEmpty()) return
         searchJob?.cancel()
-        _state.value = _state.value.copy(
-            loading = true,
-            searched = true,
-            error = null,
-            pluginsDone = false,
-            anilistLoading = true,
-            pluginResults = emptyList(),
-            anilistResults = emptyList(),
-        )
-        searchJob = viewModelScope.launch {
-            // AniList and each plugin are independent: the UI receives whatever answers first.
-            launch {
-                val result = withContext(Dispatchers.IO) { container.anilistRepo.search(query) }
-                _state.value = _state.value.copy(
-                    anilistLoading = false,
-                    anilistResults = result.getOrDefault(emptyList()),
-                    error = result.exceptionOrNull()?.message,
-                )
-            }
-            launch {
-                val hits = container.anime.searchIncremental(query) { partial ->
-                    _state.value = _state.value.copy(
-                        pluginResults = partial,
-                        loading = false,
-                    )
+        _state.value =
+            _state.value.copy(
+                loading = true,
+                searched = true,
+                error = null,
+                pluginsDone = false,
+                anilistLoading = true,
+                pluginResults = emptyList(),
+                anilistResults = emptyList(),
+            )
+        searchJob =
+            viewModelScope.launch {
+                // AniList and each plugin are independent: the UI receives whatever answers first.
+                launch {
+                    val result = withContext(Dispatchers.IO) { container.anilistRepo.search(query) }
+                    _state.value =
+                        _state.value.copy(
+                            anilistLoading = false,
+                            anilistResults = result.getOrDefault(emptyList()),
+                            error = result.exceptionOrNull()?.message,
+                        )
                 }
-                _state.value = _state.value.copy(
-                    pluginResults = hits,
-                    pluginsDone = true,
-                    loading = false,
-                )
+                launch {
+                    val hits =
+                        container.anime.searchIncremental(query) { partial ->
+                            _state.value =
+                                _state.value.copy(
+                                    pluginResults = partial,
+                                    loading = false,
+                                )
+                        }
+                    _state.value =
+                        _state.value.copy(
+                            pluginResults = hits,
+                            pluginsDone = true,
+                            loading = false,
+                        )
+                }
             }
-        }
     }
 }
 
-class LibraryViewModel(private val container: AppContainer) : ViewModel() {
+class LibraryViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
     val viewer = container.anilistRepo.viewer
     val lists = container.anilistRepo.lists
     val loading = container.anilistRepo.loading
@@ -202,14 +219,20 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.anilistRepo.refresh() }
     }
 
-    fun updateEntry(entry: AlListEntry, status: AlStatus, progress: Int, score: Double?) {
+    fun updateEntry(
+        entry: AlListEntry,
+        status: AlStatus,
+        progress: Int,
+        score: Double?,
+    ) {
         viewModelScope.launch {
-            val result = container.anilistRepo.saveEntry(
-                mediaId = entry.media?.id ?: return@launch,
-                status = status,
-                progress = progress.coerceAtLeast(0),
-                score = score,
-            )
+            val result =
+                container.anilistRepo.saveEntry(
+                    mediaId = entry.media?.id ?: return@launch,
+                    status = status,
+                    progress = progress.coerceAtLeast(0),
+                    score = score,
+                )
             _message.value = result.exceptionOrNull()?.message
                 ?: "${entry.media?.displayTitle.orEmpty()} atualizado"
         }
@@ -228,7 +251,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @UnstableApi
-class DownloadsViewModel(application: Application) : AndroidViewModel(application) {
+class DownloadsViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val container = (application as dev.levyvix.anitupi.AniTupiApp).container
     val settings: StateFlow<AppSettings> = container.settings.state
     val downloaded: StateFlow<List<DownloadedEpisode>> = container.downloads.state
@@ -258,12 +283,13 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startPolling() {
         if (pollJob?.isActive == true) return
-        pollJob = viewModelScope.launch {
-            while (isActive) {
-                refresh()
-                delay(1000)
+        pollJob =
+            viewModelScope.launch {
+                while (isActive) {
+                    refresh()
+                    delay(1000)
+                }
             }
-        }
     }
 
     fun stopPolling() {
@@ -275,28 +301,32 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             try {
                 val manager = Downloads.manager(getApplication())
-                val list = withContext(Dispatchers.IO) {
-                    val cursor = manager.downloadIndex.getDownloads()
-                    cursor.use { c ->
-                        buildList {
-                            while (c.moveToNext()) add(c.download)
+                val list =
+                    withContext(Dispatchers.IO) {
+                        val cursor = manager.downloadIndex.getDownloads()
+                        cursor.use { c ->
+                            buildList {
+                                while (c.moveToNext()) add(c.download)
+                            }
                         }
                     }
-                }
                 _paused.value = manager.downloadsPaused
-                _rows.value = list.map { d ->
-                    val meta = runCatching {
-                        Http.json.decodeFromString(DownloadMeta.serializer(), String(d.request.data))
-                    }.getOrNull()
-                    Row(
-                        id = d.request.id,
-                        meta = meta,
-                        state = d.state,
-                        bytesDownloaded = d.bytesDownloaded,
-                        contentLength = d.contentLength,
-                        uri = d.request.uri.toString(),
-                    )
-                }.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
+                _rows.value =
+                    list
+                        .map { d ->
+                            val meta =
+                                runCatching {
+                                    Http.json.decodeFromString(DownloadMeta.serializer(), String(d.request.data))
+                                }.getOrNull()
+                            Row(
+                                id = d.request.id,
+                                meta = meta,
+                                state = d.state,
+                                bytesDownloaded = d.bytesDownloaded,
+                                contentLength = d.contentLength,
+                                uri = d.request.uri.toString(),
+                            )
+                        }.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
             } catch (_: Exception) {
                 // ignore transient errors
             }
@@ -347,7 +377,10 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         _message.value = "Verificando episódios em lançamento…"
     }
 
-    fun setBindingEnabled(binding: AiringBinding, enabled: Boolean) {
+    fun setBindingEnabled(
+        binding: AiringBinding,
+        enabled: Boolean,
+    ) {
         container.airing.upsert(binding.copy(enabled = enabled))
     }
 
@@ -356,21 +389,48 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     }
 }
 
-class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+class SettingsViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val container = (application as dev.levyvix.anitupi.AniTupiApp).container
     val settings: StateFlow<AppSettings> = container.settings.state
     val plugins: List<ScraperPlugin> = container.plugins.all
     val token = container.auth.state
     val viewer = container.anilistRepo.viewer
+    val updateState: StateFlow<dev.levyvix.anitupi.data.update.UpdateState> = container.updates.state
+    val currentVersion: String = container.updates.currentVersion
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun checkForUpdates() {
+        viewModelScope.launch { container.updates.check() }
+    }
+
+    fun downloadUpdate(info: dev.levyvix.anitupi.data.update.UpdateInfo) {
+        viewModelScope.launch { container.updates.download(info) }
+    }
+
+    fun installUpdate(filePath: String) {
+        val installed = container.updates.install(java.io.File(filePath))
+        if (!installed) {
+            _message.value = "Permita instalar apps desconhecidos e toque em Instalar novamente"
+        }
+    }
+
+    fun setGithubToken(token: String) {
+        container.settings.update { it.copy(githubToken = token.trim().ifBlank { null }) }
+        _message.value = if (token.isBlank()) "Token do GitHub removido" else "Token do GitHub salvo"
+    }
 
     fun setTheme(theme: String) {
         container.settings.update { it.copy(theme = theme) }
     }
 
-    fun togglePlugin(name: String, enabled: Boolean) {
+    fun togglePlugin(
+        name: String,
+        enabled: Boolean,
+    ) {
         container.settings.setPluginEnabled(name, enabled, container.plugins.names)
     }
 

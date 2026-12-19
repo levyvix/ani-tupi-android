@@ -3,7 +3,6 @@ package dev.levyvix.anitupi.download
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -19,7 +18,6 @@ import dev.levyvix.anitupi.data.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import java.util.concurrent.Executors
 
 @Serializable
 data class DownloadMeta(
@@ -35,23 +33,30 @@ data class DownloadMeta(
 )
 
 @OptIn(UnstableApi::class)
-class HeaderDownloaderFactory(private val context: Context) : DownloaderFactory {
+class HeaderDownloaderFactory(
+    private val context: Context,
+) : DownloaderFactory {
     override fun createDownloader(request: DownloadRequest): Downloader {
-        val meta = runCatching {
-            Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))
-        }.getOrNull()
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(Http.USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(20_000)
-            .setReadTimeoutMs(30_000)
+        val meta =
+            runCatching {
+                Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))
+            }.getOrNull()
+        val http =
+            DefaultHttpDataSource
+                .Factory()
+                .setUserAgent(Http.USER_AGENT)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(20_000)
+                .setReadTimeoutMs(30_000)
         if (meta != null && meta.headers.isNotEmpty()) {
             http.setDefaultRequestProperties(meta.headers)
         }
-        val cacheSource = CacheDataSource.Factory()
-            .setCache(Downloads.cache(context))
-            .setUpstreamDataSourceFactory(http)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val cacheSource =
+            CacheDataSource
+                .Factory()
+                .setCache(Downloads.cache(context))
+                .setUpstreamDataSourceFactory(http)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val uri = request.uri.toString()
         val isHls = request.mimeType == MimeTypes.APPLICATION_M3U8 || uri.contains(".m3u8")
         return if (isHls) {
@@ -63,8 +68,11 @@ class HeaderDownloaderFactory(private val context: Context) : DownloaderFactory 
 }
 
 object DownloadActions {
-    fun downloadId(animeTitle: String, episodeNumber: Int, source: String): String =
-        "ep-${source}-${animeTitle.hashCode()}-$episodeNumber"
+    fun downloadId(
+        animeTitle: String,
+        episodeNumber: Int,
+        source: String,
+    ): String = "ep-$source-${animeTitle.hashCode()}-$episodeNumber"
 
     /** Resolves the episode's player source and enqueues it in Media3's download service. */
     suspend fun enqueueEpisode(
@@ -81,63 +89,73 @@ object DownloadActions {
         totalEpisodes: Int = 0,
         preferredPlayerUrl: String? = null,
         preferredHeaders: Map<String, String> = emptyMap(),
-    ): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val chosenUrl: String
-            val chosenHeaders: Map<String, String>
-            if (preferredPlayerUrl != null) {
-                chosenUrl = preferredPlayerUrl
-                chosenHeaders = preferredHeaders
-            } else {
-                val sources = container.anime.playerSources(source, episodeUrl)
-                val first = sources.firstOrNull()
-                    ?: return@withContext Result.failure(IllegalStateException("Nenhuma fonte disponível"))
-                chosenUrl = first.url
-                chosenHeaders = first.headers
-            }
-            val meta = DownloadMeta(
-                animeTitle = animeTitle,
-                animeUrl = animeUrl,
-                episodeNumber = episodeNumber,
-                episodeTitle = episodeTitle,
-                source = source,
-                anilistId = anilistId,
-                cover = cover,
-                totalEpisodes = totalEpisodes,
-                headers = chosenHeaders,
-            )
-            val id = downloadId(animeTitle, episodeNumber, source)
-            val builder = DownloadRequest.Builder(id, Uri.parse(chosenUrl))
-                .setData(Http.json.encodeToString(DownloadMeta.serializer(), meta).toByteArray())
-            if (chosenUrl.contains(".m3u8") || chosenUrl.contains("m3u8")) {
-                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-            } else if (preferredPlayerUrl == null) {
-                val mime = dev.levyvix.anitupi.data.net.Http.detectMimeType(chosenUrl, chosenHeaders)
-                if (dev.levyvix.anitupi.data.net.Http.isHlsMime(mime)) {
-                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                } else if (mime != null && "mp4" in mime) {
-                    builder.setMimeType(MimeTypes.VIDEO_MP4)
+    ): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val chosenUrl: String
+                val chosenHeaders: Map<String, String>
+                if (preferredPlayerUrl != null) {
+                    chosenUrl = preferredPlayerUrl
+                    chosenHeaders = preferredHeaders
+                } else {
+                    val sources = container.anime.playerSources(source, episodeUrl)
+                    val first =
+                        sources.firstOrNull()
+                            ?: return@withContext Result.failure(IllegalStateException("Nenhuma fonte disponível"))
+                    chosenUrl = first.url
+                    chosenHeaders = first.headers
                 }
+                val meta =
+                    DownloadMeta(
+                        animeTitle = animeTitle,
+                        animeUrl = animeUrl,
+                        episodeNumber = episodeNumber,
+                        episodeTitle = episodeTitle,
+                        source = source,
+                        anilistId = anilistId,
+                        cover = cover,
+                        totalEpisodes = totalEpisodes,
+                        headers = chosenHeaders,
+                    )
+                val id = downloadId(animeTitle, episodeNumber, source)
+                val builder =
+                    DownloadRequest
+                        .Builder(id, Uri.parse(chosenUrl))
+                        .setData(Http.json.encodeToString(DownloadMeta.serializer(), meta).toByteArray())
+                if (chosenUrl.contains(".m3u8") || chosenUrl.contains("m3u8")) {
+                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                } else if (preferredPlayerUrl == null) {
+                    val mime =
+                        dev.levyvix.anitupi.data.net.Http
+                            .detectMimeType(chosenUrl, chosenHeaders)
+                    if (dev.levyvix.anitupi.data.net.Http
+                            .isHlsMime(mime)
+                    ) {
+                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    } else if (mime != null && "mp4" in mime) {
+                        builder.setMimeType(MimeTypes.VIDEO_MP4)
+                    }
+                }
+                androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
+                    context,
+                    AniTupiDownloadService::class.java,
+                    builder.build(),
+                    true,
+                )
+                Result.success(id)
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-            androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
-                context,
-                AniTupiDownloadService::class.java,
-                builder.build(),
-                true,
-            )
-            Result.success(id)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 }
 
-fun DownloadMeta.toDownloadedEpisode(): DownloadedEpisode = DownloadedEpisode(
-    animeTitle = animeTitle,
-    episodeNumber = episodeNumber,
-    source = source,
-    anilistId = anilistId,
-    cover = cover,
-    filePath = "",
-    createdAt = System.currentTimeMillis(),
-)
+fun DownloadMeta.toDownloadedEpisode(): DownloadedEpisode =
+    DownloadedEpisode(
+        animeTitle = animeTitle,
+        episodeNumber = episodeNumber,
+        source = source,
+        anilistId = anilistId,
+        cover = cover,
+        filePath = "",
+        createdAt = System.currentTimeMillis(),
+    )

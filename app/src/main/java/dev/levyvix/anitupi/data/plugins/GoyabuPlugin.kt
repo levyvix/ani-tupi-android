@@ -18,14 +18,16 @@ class GoyabuPlugin : ScraperPlugin {
     private val baseUrl = "https://goyabu.io"
     private val headers = PluginKit.defaultHeaders
 
-    private val allEpisodesRe = Regex(
-        """allEpisodes\s*=\s*(\[.*?\])\s*;""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
-    private val playersDataRe = Regex(
-        """var\s+playersData\s*=\s*(\[.*?\])\s*;""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
+    private val allEpisodesRe =
+        Regex(
+            """allEpisodes\s*=\s*(\[.*?\])\s*;""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+    private val playersDataRe =
+        Regex(
+            """var\s+playersData\s*=\s*(\[.*?\])\s*;""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
     private val tokenRe = Regex("""token=([^&\s]+)""")
 
     override fun searchAnime(query: String): List<AnimeMetadata> {
@@ -58,8 +60,9 @@ class GoyabuPlugin : ScraperPlugin {
         return try {
             val html = Http.getText(url, headers = headers)
             val match = allEpisodesRe.find(html) ?: return emptyList()
-            val episodes = Http.json.parseToJsonElement(match.groupValues[1]) as? JsonArray
-                ?: return emptyList()
+            val episodes =
+                Http.json.parseToJsonElement(match.groupValues[1]) as? JsonArray
+                    ?: return emptyList()
 
             val titles = mutableListOf<String>()
             val urls = mutableListOf<String>()
@@ -88,13 +91,18 @@ class GoyabuPlugin : ScraperPlugin {
         }
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         try {
             val html = Http.getText(url, headers = headers)
-            val match = playersDataRe.find(html)
-                ?: throw PluginException("No playersData found in Goyabu episode page")
-            val players = Http.json.parseToJsonElement(match.groupValues[1]) as? JsonArray
-                ?: throw PluginException("Invalid playersData in Goyabu episode page")
+            val match =
+                playersDataRe.find(html)
+                    ?: throw PluginException("No playersData found in Goyabu episode page")
+            val players =
+                Http.json.parseToJsonElement(match.groupValues[1]) as? JsonArray
+                    ?: throw PluginException("Invalid playersData in Goyabu episode page")
 
             for (element in players) {
                 val player = element as? JsonObject ?: continue

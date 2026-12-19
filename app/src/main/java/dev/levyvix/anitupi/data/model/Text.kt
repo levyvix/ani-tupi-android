@@ -12,7 +12,8 @@ object TextUtils {
         if (title.isBlank()) return ""
         val decomposed = Normalizer.normalize(title, Normalizer.Form.NFD)
         val ascii = decomposed.replace(Regex("\\p{M}+"), "")
-        return ascii.lowercase(Locale.ROOT)
+        return ascii
+            .lowercase(Locale.ROOT)
             .replace(separators, " ")
             .replace(nonWord, " ")
             .replace(spaces, " ")
@@ -20,13 +21,13 @@ object TextUtils {
     }
 
     /** Strip accents and punctuation, for search ranking. */
-    fun normalizeQuery(text: String): String =
-        normalizeTitleForDedup(text).replace(Regex("[^a-z0-9 ]"), "").trim()
+    fun normalizeQuery(text: String): String = normalizeTitleForDedup(text).replace(Regex("[^a-z0-9 ]"), "").trim()
 
-    private val specialWords = Regex(
-        "\\b(?:special|ova|ona|movie|recap|extra|filme)\\b",
-        RegexOption.IGNORE_CASE,
-    )
+    private val specialWords =
+        Regex(
+            "\\b(?:special|ova|ona|movie|recap|extra|filme)\\b",
+            RegexOption.IGNORE_CASE,
+        )
     private val numbers = Regex("\\d+")
 
     fun episodeNumber(title: String): Int? {
@@ -35,14 +36,20 @@ object TextUtils {
         return match.value.toIntOrNull()?.takeIf { it > 0 }
     }
 
-    private val seasonPatterns = listOf(
-        Regex("(?i)(?:temporada|season)\\s*(\\d+)"),
-        Regex("(?i)(\\d+)(?:nd|rd|th|st)\\s*season"),
-    )
+    private val seasonPatterns =
+        listOf(
+            Regex("(?i)(?:temporada|season)\\s*(\\d+)"),
+            Regex("(?i)(\\d+)(?:nd|rd|th|st)\\s*season"),
+        )
 
     fun seasonNumber(title: String): Int {
         for (pattern in seasonPatterns) {
-            val value = pattern.find(title)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val value =
+                pattern
+                    .find(title)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
             if (value != null && value > 0) return value
         }
         return 1
@@ -51,7 +58,10 @@ object TextUtils {
 
 /** Ranking used to order multi-source search results (best match first). */
 object SearchRanking {
-    fun rank(query: String, title: String): Int {
+    fun rank(
+        query: String,
+        title: String,
+    ): Int {
         val q = TextUtils.normalizeQuery(query)
         val t = TextUtils.normalizeQuery(title)
         if (q.isEmpty() || t.isEmpty()) return 0

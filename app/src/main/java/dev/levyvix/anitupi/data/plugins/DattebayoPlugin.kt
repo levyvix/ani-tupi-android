@@ -22,26 +22,29 @@ class DattebayoPlugin : ScraperPlugin {
     private val headers = PluginKit.defaultHeaders
 
     private val videoPathRe = Regex("""/videos/(\d+)/?""")
-    private val playerVideoUrlRe = Regex(
-        """var\s+vid\s*=\s*(['"])(https://[^'"]+\.mp4)\1""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val playerVideoUrlRe =
+        Regex(
+            """var\s+vid\s*=\s*(['"])(https://[^'"]+\.mp4)\1""",
+            RegexOption.IGNORE_CASE,
+        )
     private val r2HostSuffix = ".r2.cloudflarestorage.com"
 
-    private val qualityPaths = mapOf(
-        "fullhd" to "fful",
-        "hd" to "f333",
-        "sd" to "fiphonec",
-    )
+    private val qualityPaths =
+        mapOf(
+            "fullhd" to "fful",
+            "hd" to "f333",
+            "sd" to "fiphonec",
+        )
 
-    private val qualityPathAliases: Map<String, String> = buildMap {
-        qualityPaths.forEach { (quality, path) -> put(path, quality) }
-        put("zful", "fullhd")
-        put("z333", "hd")
-        put("ziphonec", "sd")
-        put("z222", "hd")
-        put("ziphoneb", "sd")
-    }
+    private val qualityPathAliases: Map<String, String> =
+        buildMap {
+            qualityPaths.forEach { (quality, path) -> put(path, quality) }
+            put("zful", "fullhd")
+            put("z333", "hd")
+            put("ziphonec", "sd")
+            put("z222", "hd")
+            put("ziphoneb", "sd")
+        }
 
     private val playbackQualities = listOf("fullhd", "hd", "sd")
 
@@ -64,17 +67,19 @@ class DattebayoPlugin : ScraperPlugin {
     }
 
     private fun requestHeaders(referer: String): Map<String, String> =
-        headers + mapOf(
-            "Referer" to referer,
-            "Origin" to baseUrl,
-        )
+        headers +
+            mapOf(
+                "Referer" to referer,
+                "Origin" to baseUrl,
+            )
 
     private fun extractVideoId(episodeUrl: String): String {
-        val parsed = try {
-            URI(episodeUrl)
-        } catch (e: Exception) {
-            throw PluginException("URL de episódio inválida: $episodeUrl", e)
-        }
+        val parsed =
+            try {
+                URI(episodeUrl)
+            } catch (e: Exception) {
+                throw PluginException("URL de episódio inválida: $episodeUrl", e)
+            }
         val expected = URI(baseUrl)
         val match = videoPathRe.matchEntire(parsed.path.orEmpty())
         if (
@@ -89,9 +94,13 @@ class DattebayoPlugin : ScraperPlugin {
         return match.groupValues[1]
     }
 
-    private fun unsignedVideoUrl(videoId: String, quality: String): String {
-        val path = qualityPaths[quality]
-            ?: throw PluginException("Qualidade inválida: '$quality'")
+    private fun unsignedVideoUrl(
+        videoId: String,
+        quality: String,
+    ): String {
+        val path =
+            qualityPaths[quality]
+                ?: throw PluginException("Qualidade inválida: '$quality'")
         return "$r2Base/$path/$videoId.mp4"
     }
 
@@ -106,13 +115,18 @@ class DattebayoPlugin : ScraperPlugin {
 
         for (match in playerVideoUrlRe.findAll(pageHtml)) {
             val candidate = match.groupValues[2]
-            val parsed = try {
-                URI(candidate)
-            } catch (_: Exception) {
-                continue
-            }
+            val parsed =
+                try {
+                    URI(candidate)
+                } catch (_: Exception) {
+                    continue
+                }
             val host = parsed.host.orEmpty()
-            val pathParts = parsed.path.orEmpty().trim('/').split('/')
+            val pathParts =
+                parsed.path
+                    .orEmpty()
+                    .trim('/')
+                    .split('/')
 
             if (
                 parsed.scheme != "https" ||
@@ -135,21 +149,26 @@ class DattebayoPlugin : ScraperPlugin {
         return qualities.mapNotNull { candidates[it] }
     }
 
-    private fun signVideoUrl(unsignedUrl: String, referer: String): String {
+    private fun signVideoUrl(
+        unsignedUrl: String,
+        referer: String,
+    ): String {
         val signUrl = "$signApi?url=${PluginKit.urlEncode(unsignedUrl)}"
-        val response = Http.request(
-            url = signUrl,
-            method = "GET",
-            headers = requestHeaders(referer),
-            followRedirects = false,
-            retries = 1,
-        )
+        val response =
+            Http.request(
+                url = signUrl,
+                method = "GET",
+                headers = requestHeaders(referer),
+                followRedirects = false,
+                retries = 1,
+            )
 
-        val payload = try {
-            Http.json.parseToJsonElement(response)
-        } catch (e: Exception) {
-            throw PluginException("Resposta inesperada da API de assinatura", e)
-        }
+        val payload =
+            try {
+                Http.json.parseToJsonElement(response)
+            } catch (e: Exception) {
+                throw PluginException("Resposta inesperada da API de assinatura", e)
+            }
         if (payload !is JsonArray || payload.isEmpty()) {
             throw PluginException("Resposta inesperada da API de assinatura")
         }
@@ -161,8 +180,11 @@ class DattebayoPlugin : ScraperPlugin {
         return unsignedUrl + if (query.startsWith("?")) query else "?$query"
     }
 
-    private fun probeVideoStatus(videoUrl: String, referer: String): Int? {
-        return try {
+    private fun probeVideoStatus(
+        videoUrl: String,
+        referer: String,
+    ): Int? =
+        try {
             Http.request(
                 url = videoUrl,
                 method = "GET",
@@ -174,7 +196,6 @@ class DattebayoPlugin : ScraperPlugin {
         } catch (e: Exception) {
             if (e.message?.startsWith("HTTP 404") == true) 404 else null
         }
-    }
 
     private fun resolveSignedVideoUrl(
         episodeUrl: String,
@@ -182,31 +203,34 @@ class DattebayoPlugin : ScraperPlugin {
     ): String {
         val videoId = extractVideoId(episodeUrl)
 
-        val pageUrls = try {
-            val response = Http.request(
-                url = episodeUrl,
-                method = "GET",
-                headers = requestHeaders(episodeUrl),
-                followRedirects = false,
-            )
-            extractUnsignedVideoUrls(
-                response,
-                episodeUrl,
-                qualities,
-            )
-        } catch (_: Exception) {
-            emptyList()
-        }
+        val pageUrls =
+            try {
+                val response =
+                    Http.request(
+                        url = episodeUrl,
+                        method = "GET",
+                        headers = requestHeaders(episodeUrl),
+                        followRedirects = false,
+                    )
+                extractUnsignedVideoUrls(
+                    response,
+                    episodeUrl,
+                    qualities,
+                )
+            } catch (_: Exception) {
+                emptyList()
+            }
 
         val fallbackUrls = qualities.map { unsignedVideoUrl(videoId, it) }
         val missing = mutableSetOf<String>()
 
         for (unsigned in (pageUrls + fallbackUrls).distinct()) {
-            val signed = try {
-                signVideoUrl(unsigned, episodeUrl)
-            } catch (_: Exception) {
-                continue
-            }
+            val signed =
+                try {
+                    signVideoUrl(unsigned, episodeUrl)
+                } catch (_: Exception) {
+                    continue
+                }
             val status = probeVideoStatus(signed, episodeUrl)
             if (status == 200 || status == 206) {
                 return signed
@@ -231,8 +255,9 @@ class DattebayoPlugin : ScraperPlugin {
         val seen = mutableSetOf<String>()
 
         for (item in soup.select(".ultimosAnimesHomeItem")) {
-            val anchor = item.selectFirst("a[href*='/animes/'], a[href*='/anime-dublado/']")
-                ?: continue
+            val anchor =
+                item.selectFirst("a[href*='/animes/'], a[href*='/anime-dublado/']")
+                    ?: continue
             val href = absoluteUrl(anchor.attr("href"))
             if ("/letra/" in href || href in seen) continue
             val titleEl = item.selectFirst(".ultimosAnimesHomeItemInfosNome")
@@ -252,11 +277,12 @@ class DattebayoPlugin : ScraperPlugin {
             val anchor = item.selectFirst("a[href*='/videos/']") ?: continue
             val href = absoluteUrl(anchor.attr("href"))
             val nameEl = item.selectFirst(".ultimosEpisodiosHomeItemInfosNome")
-            val title = if (nameEl != null) {
-                nameEl.text().trim()
-            } else {
-                anchor.attr("title").trim()
-            }
+            val title =
+                if (nameEl != null) {
+                    nameEl.text().trim()
+                } else {
+                    anchor.attr("title").trim()
+                }
             if (title.isNotEmpty() && href.isNotEmpty()) {
                 results.add(title to href)
             }
@@ -264,22 +290,21 @@ class DattebayoPlugin : ScraperPlugin {
         return results
     }
 
-    override fun searchAnime(query: String): List<AnimeMetadata> {
-        return try {
+    override fun searchAnime(query: String): List<AnimeMetadata> =
+        try {
             val url = "$baseUrl/busca?busca=${PluginKit.urlEncode(query)}"
             val html = Http.getText(url, headers = headers)
             parseAnimeItems(html)
         } catch (_: Exception) {
             emptyList()
         }
-    }
 
     override fun searchEpisodes(
         anime: String,
         url: String,
         params: Map<String, String>?,
-    ): List<ScrapedEpisodes> {
-        return try {
+    ): List<ScrapedEpisodes> =
+        try {
             val allItems = mutableListOf<Pair<String, String>>()
             var page = 1
             while (true) {
@@ -314,9 +339,11 @@ class DattebayoPlugin : ScraperPlugin {
         } catch (_: Exception) {
             emptyList()
         }
-    }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         try {
             val videoUrl = resolveSignedVideoUrl(url)
             if (PluginKit.storePlayerSource(

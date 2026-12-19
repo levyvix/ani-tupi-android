@@ -3,7 +3,6 @@ package dev.levyvix.anitupi.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -89,7 +87,13 @@ fun DownloadsScreen(
         }
     }
 
-    val activeRows = rows.filter { it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED || it.state == Download.STATE_STOPPED || it.state == Download.STATE_RESTARTING }
+    val activeRows =
+        rows.filter {
+            it.state == Download.STATE_DOWNLOADING ||
+                it.state == Download.STATE_QUEUED ||
+                it.state == Download.STATE_STOPPED ||
+                it.state == Download.STATE_RESTARTING
+        }
     val completedRows = rows.filter { it.state == Download.STATE_COMPLETED }
 
     LazyColumn(
@@ -124,7 +128,9 @@ fun DownloadsScreen(
                     EmptyState(
                         icon = Icons.Rounded.CloudDownload,
                         title = "Nada baixado ainda",
-                        description = "Abra um anime, escolha uma fonte e toque em Baixar (ou no ícone de download de um episódio) para assistir offline.",
+                        description =
+                            "Abra um anime, escolha uma fonte e toque em Baixar " +
+                                "(ou no ícone de download de um episódio) para assistir offline.",
                     )
                 }
             }
@@ -202,13 +208,14 @@ fun DownloadsScreen(
                             Switch(
                                 checked = settings.airingAutoDownload,
                                 onCheckedChange = viewModel::toggleAutoDownload,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = colors.onAccent,
-                                    checkedTrackColor = colors.accent,
-                                    uncheckedThumbColor = colors.textWeak,
-                                    uncheckedTrackColor = colors.surfaceRaised,
-                                    uncheckedBorderColor = colors.borderStrong,
-                                ),
+                                colors =
+                                    SwitchDefaults.colors(
+                                        checkedThumbColor = colors.onAccent,
+                                        checkedTrackColor = colors.accent,
+                                        uncheckedThumbColor = colors.textWeak,
+                                        uncheckedTrackColor = colors.surfaceRaised,
+                                        uncheckedBorderColor = colors.borderStrong,
+                                    ),
                             )
                         }
                         Spacer(Modifier.height(14.dp))
@@ -239,7 +246,11 @@ fun DownloadsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Notificar ao baixar", style = MaterialTheme.typography.titleSmall, color = colors.text)
-                                Text("Avisa quando novos episódios entrarem na fila", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                                Text(
+                                    "Avisa quando novos episódios entrarem na fila",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textTertiary,
+                                )
                             }
                             Switch(
                                 checked = settings.airingNotifications,
@@ -281,9 +292,10 @@ fun DownloadsScreen(
                     }
                 }
             } else {
-                val releasing = lists[AlStatus.CURRENT].orEmpty().filter {
-                    it.media?.status == "RELEASING" && it.media.nextAiringEpisode != null
-                }
+                val releasing =
+                    lists[AlStatus.CURRENT].orEmpty().filter {
+                        it.media?.status == "RELEASING" && it.media.nextAiringEpisode != null
+                    }
                 item {
                     SectionHeader("Seus animes em lançamento · ${releasing.size}")
                 }
@@ -292,7 +304,9 @@ fun DownloadsScreen(
                         EmptyState(
                             icon = Icons.Rounded.CloudDownload,
                             title = "Nenhum anime em lançamento",
-                            description = "Quando você estiver assistindo um anime que ainda está saindo, ele aparece aqui com o próximo episódio e a fonte monitorada.",
+                            description =
+                                "Quando você estiver assistindo um anime que ainda está saindo, " +
+                                    "ele aparece aqui com o próximo episódio e a fonte monitorada.",
                         )
                     }
                 }
@@ -324,7 +338,10 @@ fun DownloadsScreen(
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Pill(next?.let { "próximo EP ${it.episode} em ${timeLeft(it.timeUntilAiring ?: 0)}" } ?: "em breve", color = colors.teal)
+                                    Pill(
+                                        next?.let { "próximo EP ${it.episode} em ${timeLeft(it.timeUntilAiring ?: 0)}" } ?: "em breve",
+                                        color = colors.teal,
+                                    )
                                     if (binding != null && binding.source.isNotBlank()) {
                                         Pill(pluginNames[binding.source] ?: binding.source)
                                     }
@@ -342,13 +359,14 @@ fun DownloadsScreen(
                                 Switch(
                                     checked = binding.enabled,
                                     onCheckedChange = { viewModel.setBindingEnabled(binding, it) },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = colors.onAccent,
-                                        checkedTrackColor = colors.accent,
-                                        uncheckedThumbColor = colors.textWeak,
-                                        uncheckedTrackColor = colors.surfaceRaised,
-                                        uncheckedBorderColor = colors.borderStrong,
-                                    ),
+                                    colors =
+                                        SwitchDefaults.colors(
+                                            checkedThumbColor = colors.onAccent,
+                                            checkedTrackColor = colors.accent,
+                                            uncheckedThumbColor = colors.textWeak,
+                                            uncheckedTrackColor = colors.surfaceRaised,
+                                            uncheckedBorderColor = colors.borderStrong,
+                                        ),
                                 )
                             }
                         }
@@ -372,7 +390,12 @@ private fun timeLeft(seconds: Long): String {
 }
 
 @Composable
-private fun DownloadsTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun DownloadsTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = LocalAniColors.current
     Box(
         modifier
@@ -390,24 +413,31 @@ private fun DownloadsTab(label: String, selected: Boolean, modifier: Modifier = 
 }
 
 @Composable
-private fun ActiveDownloadRow(row: DownloadsViewModel.Row, onRemove: () -> Unit) {
+private fun ActiveDownloadRow(
+    row: DownloadsViewModel.Row,
+    onRemove: () -> Unit,
+) {
     val colors = LocalAniColors.current
     val total = row.contentLength
     val fraction = if (total > 0) (row.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
     val percent = (fraction * 100).toInt()
-    val stateLabel = when (row.state) {
-        Download.STATE_DOWNLOADING -> "$percent% · baixando"
-        Download.STATE_QUEUED -> "Na fila"
-        Download.STATE_STOPPED -> "Pausado"
-        Download.STATE_FAILED -> "Falhou"
-        Download.STATE_RESTARTING -> "Reiniciando"
-        else -> "Aguardando"
-    }
+    val stateLabel =
+        when (row.state) {
+            Download.STATE_DOWNLOADING -> "$percent% · baixando"
+            Download.STATE_QUEUED -> "Na fila"
+            Download.STATE_STOPPED -> "Pausado"
+            Download.STATE_FAILED -> "Falhou"
+            Download.STATE_RESTARTING -> "Reiniciando"
+            else -> "Aguardando"
+        }
     HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(Dimens.smallRadius))
-                    .background(colors.surfaceRaised).border(1.dp, colors.border, RoundedCornerShape(Dimens.smallRadius)),
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.border, RoundedCornerShape(Dimens.smallRadius)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Download, null, tint = colors.accent, modifier = Modifier.size(19.dp))
@@ -430,7 +460,11 @@ private fun ActiveDownloadRow(row: DownloadsViewModel.Row, onRemove: () -> Unit)
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
-                    Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.border),
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.border),
                 ) {
                     Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
                 }
@@ -443,7 +477,11 @@ private fun ActiveDownloadRow(row: DownloadsViewModel.Row, onRemove: () -> Unit)
 }
 
 @Composable
-private fun CompletedDownloadRow(row: DownloadsViewModel.Row, onPlay: () -> Unit, onRemove: () -> Unit) {
+private fun CompletedDownloadRow(
+    row: DownloadsViewModel.Row,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val colors = LocalAniColors.current
     HairlineCard(modifier = Modifier.fillMaxWidth(), onClick = onPlay, contentPadding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {

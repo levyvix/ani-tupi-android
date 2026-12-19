@@ -11,6 +11,7 @@ import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.plugins.AnimeRepository
 import dev.levyvix.anitupi.data.plugins.PluginKit
 import dev.levyvix.anitupi.data.repo.AniListRepository
+import dev.levyvix.anitupi.data.update.UpdateManager
 import dev.levyvix.anitupi.ui.DetailViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +20,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoreLogicTest {
+    @Test
+    fun comparesUpdateVersions() {
+        assertTrue(UpdateManager.isNewer("v0.1.0-build.12", "0.1.0"))
+        assertTrue(UpdateManager.isNewer("v0.1.0-build.12", "0.1.0-build.11"))
+        assertFalse(UpdateManager.isNewer("v0.1.0-build.11", "0.1.0-build.11"))
+        assertFalse(UpdateManager.isNewer("v0.1.0-build.10", "0.1.0-build.11"))
+        assertTrue(UpdateManager.isNewer("v0.2.0-build.1", "0.1.9-build.99"))
+        assertFalse(UpdateManager.isNewer("v0.1.9-build.99", "0.2.0"))
+        assertFalse(UpdateManager.isNewer("v0.1.0", "0.1.0"))
+    }
+
     @Test
     fun normalizesTitlesForDedup() {
         assertEquals("anime a revolucao dublado", TextUtils.normalizeTitleForDedup("Anime A: Revolucao Dublado"))
@@ -52,18 +64,19 @@ class CoreLogicTest {
 
     @Test
     fun normalizesEpisodeBatchesAndDeduplicates() {
-        val batches = listOf(
-            ScrapedEpisodes(
-                titles = listOf("Episódio 3", "Episódio 1", "Episódio 2", "Especial"),
-                urls = listOf("https://a/3", "https://a/1", "https://a/2", "https://a/0"),
-                source = "test",
-            ),
-            ScrapedEpisodes(
-                titles = listOf("Episódio 1 duplicado", "Episódio 4"),
-                urls = listOf("https://a/1-dup", "https://a/4"),
-                source = "test",
-            ),
-        )
+        val batches =
+            listOf(
+                ScrapedEpisodes(
+                    titles = listOf("Episódio 3", "Episódio 1", "Episódio 2", "Especial"),
+                    urls = listOf("https://a/3", "https://a/1", "https://a/2", "https://a/0"),
+                    source = "test",
+                ),
+                ScrapedEpisodes(
+                    titles = listOf("Episódio 1 duplicado", "Episódio 4"),
+                    urls = listOf("https://a/1-dup", "https://a/4"),
+                    source = "test",
+                ),
+            )
         val episodes = AnimeRepository.normalizeEpisodes(batches, "test")
         assertEquals(listOf(1, 2, 3, 4), episodes.map { it.number })
         assertEquals("https://a/1", episodes.first { it.number == 1 }.url)
@@ -72,16 +85,17 @@ class CoreLogicTest {
 
     @Test
     fun rejectsUnalignedAndNonHttpEpisodes() {
-        val episodes = AnimeRepository.normalizeEpisodes(
-            listOf(
-                ScrapedEpisodes(
-                    titles = listOf("Ep 1", "Ep 2"),
-                    urls = listOf("ftp://bad", "https://ok/2"),
-                    source = "test",
+        val episodes =
+            AnimeRepository.normalizeEpisodes(
+                listOf(
+                    ScrapedEpisodes(
+                        titles = listOf("Ep 1", "Ep 2"),
+                        urls = listOf("ftp://bad", "https://ok/2"),
+                        source = "test",
+                    ),
                 ),
-            ),
-            "test",
-        )
+                "test",
+            )
         assertEquals(listOf(2), episodes.map { it.number })
     }
 
@@ -125,26 +139,44 @@ class CoreLogicTest {
 
     @Test
     fun computesAiredEpisodesFromNextAiring() {
-        val releasing = AlMedia(
-            id = 1,
-            status = "RELEASING",
-            episodes = null,
-            nextAiringEpisode = AlAiring(episode = 13, airingAt = 0, timeUntilAiring = 0),
+        val releasing =
+            AlMedia(
+                id = 1,
+                status = "RELEASING",
+                episodes = null,
+                nextAiringEpisode = AlAiring(episode = 13, airingAt = 0, timeUntilAiring = 0),
+            )
+        assertEquals(
+            12,
+            dev.levyvix.anitupi.airing.AiringWorker
+                .airedEpisodes(releasing),
         )
-        assertEquals(12, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(releasing))
 
         val finished = AlMedia(id = 2, status = "FINISHED", episodes = 24)
-        assertEquals(24, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(finished))
-
-        val notStarted = AlMedia(
-            id = 3,
-            status = "RELEASING",
-            nextAiringEpisode = AlAiring(episode = 1),
+        assertEquals(
+            24,
+            dev.levyvix.anitupi.airing.AiringWorker
+                .airedEpisodes(finished),
         )
-        assertEquals(0, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(notStarted))
+
+        val notStarted =
+            AlMedia(
+                id = 3,
+                status = "RELEASING",
+                nextAiringEpisode = AlAiring(episode = 1),
+            )
+        assertEquals(
+            0,
+            dev.levyvix.anitupi.airing.AiringWorker
+                .airedEpisodes(notStarted),
+        )
 
         val unknown = AlMedia(id = 4, status = "RELEASING")
-        assertEquals(0, dev.levyvix.anitupi.airing.AiringWorker.airedEpisodes(unknown))
+        assertEquals(
+            0,
+            dev.levyvix.anitupi.airing.AiringWorker
+                .airedEpisodes(unknown),
+        )
     }
 
     @Test

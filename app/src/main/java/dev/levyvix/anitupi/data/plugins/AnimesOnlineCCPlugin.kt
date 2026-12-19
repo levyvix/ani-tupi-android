@@ -17,7 +17,10 @@ class AnimesOnlineCCPlugin : ScraperPlugin {
     private val animeSlugRegex = Regex("""/anime/([^/]+)""")
     private val tokenRegex = Regex("""token=([^&\s"']+)""")
 
-    private fun seasonFromSlug(episodeSlug: String, animeSlug: String): Int {
+    private fun seasonFromSlug(
+        episodeSlug: String,
+        animeSlug: String,
+    ): Int {
         if (animeSlug.isEmpty() || episodeSlug == animeSlug) return 1
         if (episodeSlug.startsWith("$animeSlug-")) {
             val suffix = episodeSlug.substring(animeSlug.length + 1)
@@ -35,8 +38,9 @@ class AnimesOnlineCCPlugin : ScraperPlugin {
             val html = Http.getText(url, headers = headers)
             val soup = Jsoup.parse(html)
             for (article in soup.select("article")) {
-                val a = article.select("a[href]").firstOrNull { it.attr("href").contains("/anime/") }
-                    ?: continue
+                val a =
+                    article.select("a[href]").firstOrNull { it.attr("href").contains("/anime/") }
+                        ?: continue
                 val titleEl = article.selectFirst("h2, h3")
                 val title = titleEl?.text()?.trim() ?: a.text().trim()
                 val link = a.attr("href")
@@ -55,10 +59,18 @@ class AnimesOnlineCCPlugin : ScraperPlugin {
         url: String,
         params: Map<String, String>?,
     ): List<ScrapedEpisodes> {
-        val targetSeason = params?.get("season")?.takeIf { it.isNotEmpty() }
-            ?.toIntOrNull() ?: 1
+        val targetSeason =
+            params
+                ?.get("season")
+                ?.takeIf { it.isNotEmpty() }
+                ?.toIntOrNull() ?: 1
 
-        val animeSlug = animeSlugRegex.find(url)?.groupValues?.get(1).orEmpty()
+        val animeSlug =
+            animeSlugRegex
+                .find(url)
+                ?.groupValues
+                ?.get(1)
+                .orEmpty()
 
         return try {
             val html = Http.getText(url, headers = headers)
@@ -99,13 +111,18 @@ class AnimesOnlineCCPlugin : ScraperPlugin {
         }
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         try {
             val html = Http.getText(url, headers = headers)
             val soup = Jsoup.parse(html)
 
-            val iframes = soup.select("iframe[src]")
-                .filter { it.attr("src").contains(Regex("""blogger\.com/video\.g""")) }
+            val iframes =
+                soup
+                    .select("iframe[src]")
+                    .filter { it.attr("src").contains(Regex("""blogger\.com/video\.g""")) }
             if (iframes.isEmpty()) {
                 throw PluginException("No blogger iframe found in AnimesOnlineCC episode page")
             }
@@ -114,11 +131,12 @@ class AnimesOnlineCCPlugin : ScraperPlugin {
             for (iframe in iframes) {
                 val src = iframe.attr("src")
                 val token = tokenRegex.find(src)?.groupValues?.get(1) ?: continue
-                val videoUrl = try {
-                    BloggerResolver.resolveBloggerToken(token)
-                } catch (_: Exception) {
-                    continue
-                } ?: continue
+                val videoUrl =
+                    try {
+                        BloggerResolver.resolveBloggerToken(token)
+                    } catch (_: Exception) {
+                        continue
+                    } ?: continue
                 PluginKit.storePlayerSource(container, videoUrl, streamHeaders)
             }
 

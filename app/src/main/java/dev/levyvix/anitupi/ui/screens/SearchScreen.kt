@@ -145,8 +145,7 @@ fun SearchScreen(
                                 .clickable {
                                     viewModel.onQueryChange(suggestion)
                                     submit()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                }.padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Text(suggestion, style = MaterialTheme.typography.labelLarge, color = colors.textWeak)
                         }
@@ -159,7 +158,8 @@ fun SearchScreen(
                     color = colors.textTertiary,
                 )
             }
-        } else if (state.pluginResults.isEmpty() && state.anilistResults.isEmpty() &&
+        } else if (state.pluginResults.isEmpty() &&
+            state.anilistResults.isEmpty() &&
             (state.loading || !state.pluginsDone || state.anilistLoading)
         ) {
             item { LoadingState(label = "Procurando em todas as fontes…") }
@@ -247,15 +247,19 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SegmentTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun SegmentTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = LocalAniColors.current
     Box(
         modifier
             .background(
                 if (selected) colors.surfaceRaised else colors.surface,
                 RoundedCornerShape(6.dp),
-            )
-            .clickable(onClick = onClick)
+            ).clickable(onClick = onClick)
             .padding(vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -309,7 +313,10 @@ private fun SourceResultCard(
 }
 
 @Composable
-private fun AniListResultRow(media: AlMedia, onClick: () -> Unit) {
+private fun AniListResultRow(
+    media: AlMedia,
+    onClick: () -> Unit,
+) {
     val colors = LocalAniColors.current
     HairlineCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -347,11 +354,12 @@ private fun AniListResultRow(media: AlMedia, onClick: () -> Unit) {
     }
 }
 
-fun statusLabel(raw: String): String = when (raw) {
-    "RELEASING" -> "Em lançamento"
-    "FINISHED" -> "Finalizado"
-    "NOT_YET_RELEASED" -> "Em breve"
-    "CANCELLED" -> "Cancelado"
-    "HIATUS" -> "Em hiato"
-    else -> raw
-}
+fun statusLabel(raw: String): String =
+    when (raw) {
+        "RELEASING" -> "Em lançamento"
+        "FINISHED" -> "Finalizado"
+        "NOT_YET_RELEASED" -> "Em breve"
+        "CANCELLED" -> "Cancelado"
+        "HIATUS" -> "Em hiato"
+        else -> raw
+    }

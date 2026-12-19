@@ -10,33 +10,38 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class CloudflareChallengeException(url: String) :
-    IOException("Cloudflare blockou a requisição ($url)")
+class CloudflareChallengeException(
+    url: String,
+) : IOException("Cloudflare blockou a requisição ($url)")
 
 object Http {
     const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0"
 
-    val defaultHeaders: Map<String, String> = mapOf(
-        "User-Agent" to USER_AGENT,
-        "Accept-Language" to "pt-BR,pt;q=0.9",
-    )
+    val defaultHeaders: Map<String, String> =
+        mapOf(
+            "User-Agent" to USER_AGENT,
+            "Accept-Language" to "pt-BR,pt;q=0.9",
+        )
 
-    val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        explicitNulls = false
-        coerceInputValues = true
-    }
+    val json =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            explicitNulls = false
+            coerceInputValues = true
+        }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .retryOnConnectionFailure(true)
-        .build()
+    val client: OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val formMedia = "application/x-www-form-urlencoded; charset=UTF-8".toMediaType()
@@ -59,15 +64,24 @@ object Http {
                 val merged = defaultHeaders + headers
                 merged.forEach { (k, v) -> builder.header(k, v) }
                 if (body != null) {
-                    val type = (contentType ?: "application/x-www-form-urlencoded; charset=UTF-8")
-                        .toMediaType()
+                    val type =
+                        (contentType ?: "application/x-www-form-urlencoded; charset=UTF-8")
+                            .toMediaType()
                     builder.method(method, body.toRequestBody(type))
                 } else if (method != "GET") {
                     builder.method(method, "".toRequestBody(jsonMedia))
                 }
                 val request = builder.build()
-                val clientToUse = if (followRedirects) client else client.newBuilder()
-                    .followRedirects(false).followSslRedirects(false).build()
+                val clientToUse =
+                    if (followRedirects) {
+                        client
+                    } else {
+                        client
+                            .newBuilder()
+                            .followRedirects(false)
+                            .followSslRedirects(false)
+                            .build()
+                    }
                 clientToUse.newCall(request).execute().use { response ->
                     if (response.code == 403 &&
                         response.header("cf-mitigated")?.lowercase() == "challenge"
@@ -110,17 +124,26 @@ object Http {
      * Peeks the response Content-Type without downloading the body. Some CDNs
      * serve HLS playlists behind .jpg URLs, so the player needs this hint.
      */
-    fun detectMimeType(url: String, headers: Map<String, String> = emptyMap()): String? {
+    fun detectMimeType(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): String? {
         return try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Range", "bytes=0-0")
-                .apply { (defaultHeaders + headers).forEach { (k, v) -> header(k, v) } }
-                .get()
-                .build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .header("Range", "bytes=0-0")
+                    .apply { (defaultHeaders + headers).forEach { (k, v) -> header(k, v) } }
+                    .get()
+                    .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful && response.code != 416) return null
-                response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
+                response
+                    .header("Content-Type")
+                    ?.substringBefore(';')
+                    ?.trim()
+                    ?.lowercase()
             }
         } catch (_: Exception) {
             null
@@ -136,14 +159,15 @@ object Http {
         url: String,
         payload: String,
         headers: Map<String, String> = emptyMap(),
-    ): String = request(
-        url = url,
-        method = "POST",
-        headers = headers,
-        body = payload,
-        contentType = "application/json",
-        retries = 1,
-    )
+    ): String =
+        request(
+            url = url,
+            method = "POST",
+            headers = headers,
+            body = payload,
+            contentType = "application/json",
+            retries = 1,
+        )
 
     fun postForm(
         url: String,
@@ -151,11 +175,13 @@ object Http {
         headers: Map<String, String> = emptyMap(),
     ): String {
         val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
-        val request = Request.Builder()
-            .url(url)
-            .apply { (defaultHeaders + headers).forEach { (k, v) -> header(k, v) } }
-            .post(body)
-            .build()
+        val request =
+            Request
+                .Builder()
+                .url(url)
+                .apply { (defaultHeaders + headers).forEach { (k, v) -> header(k, v) } }
+                .post(body)
+                .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} em $url")
             return response.body?.string().orEmpty()

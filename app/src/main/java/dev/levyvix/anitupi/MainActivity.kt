@@ -49,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -92,11 +91,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.state.collectAsState()
             val systemDark = isSystemInDarkTheme()
-            val darkTheme = when (settings.theme) {
-                "dark" -> true
-                "light" -> false
-                else -> systemDark
-            }
+            val darkTheme =
+                when (settings.theme) {
+                    "dark" -> true
+                    "light" -> false
+                    else -> systemDark
+                }
             AniTupiTheme(darkTheme = darkTheme) {
                 AniTupiAppUi(container)
             }
@@ -106,11 +106,12 @@ class MainActivity : ComponentActivity() {
 
 private val topLevelRoutes = listOf("home", "search", "library", "downloads", "settings")
 
-private tailrec fun android.content.Context.findActivity(): ComponentActivity? = when (this) {
-    is ComponentActivity -> this
-    is android.content.ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
+private tailrec fun android.content.Context.findActivity(): ComponentActivity? =
+    when (this) {
+        is ComponentActivity -> this
+        is android.content.ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 
 private fun <T : ViewModel> vmFactory(create: () -> T): ViewModelProvider.Factory =
     object : ViewModelProvider.Factory {
@@ -141,9 +142,10 @@ private fun AniTupiAppUi(container: AppContainer) {
         onDispose {}
     }
 
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {}
+    val notificationPermission =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) {}
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -203,6 +205,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                             },
                             onOpenSearch = { navController.navigate("search") },
                             onOpenProfile = { navController.navigate("library") },
+                            onOpenSettings = { navController.navigate("settings") },
                         )
                     }
                 }
@@ -246,14 +249,15 @@ private fun AniTupiAppUi(container: AppContainer) {
                                         animeTitle = meta.animeTitle,
                                         animeUrl = meta.animeUrl,
                                         source = meta.source,
-                                        episodes = listOf(
-                                            Episode(
-                                                number = meta.episodeNumber,
-                                                title = meta.episodeTitle.ifBlank { "Episódio ${meta.episodeNumber}" },
-                                                url = row.uri,
-                                                source = meta.source,
+                                        episodes =
+                                            listOf(
+                                                Episode(
+                                                    number = meta.episodeNumber,
+                                                    title = meta.episodeTitle.ifBlank { "Episódio ${meta.episodeNumber}" },
+                                                    url = row.uri,
+                                                    source = meta.source,
+                                                ),
                                             ),
-                                        ),
                                         startIndex = 0,
                                         anilistId = meta.anilistId,
                                         cover = meta.cover,
@@ -295,13 +299,29 @@ private fun AniTupiAppUi(container: AppContainer) {
 
                 composable(
                     route = "detail?source={source}&url={url}&title={title}&anilistId={anilistId}&episode={episode}",
-                    arguments = listOf(
-                        navArgument("source") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("url") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("title") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("anilistId") { type = NavType.IntType; defaultValue = -1 },
-                        navArgument("episode") { type = NavType.IntType; defaultValue = -1 },
-                    ),
+                    arguments =
+                        listOf(
+                            navArgument("source") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("url") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("title") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument("anilistId") {
+                                type = NavType.IntType
+                                defaultValue = -1
+                            },
+                            navArgument("episode") {
+                                type = NavType.IntType
+                                defaultValue = -1
+                            },
+                        ),
                 ) { entry ->
                     val args = entry.arguments
                     DetailDestination(
@@ -347,12 +367,14 @@ private fun DetailDestination(
     val context = LocalContext.current
     val app = context.applicationContext as AniTupiApp
     val key = "detail-$anilistId-$source-$url-$title-$episode"
-    val vm: DetailViewModel = viewModel(
-        key = key,
-        factory = vmFactory {
-            DetailViewModel(app, anilistId, source, url, title, episode)
-        },
-    )
+    val vm: DetailViewModel =
+        viewModel(
+            key = key,
+            factory =
+                vmFactory {
+                    DetailViewModel(app, anilistId, source, url, title, episode)
+                },
+        )
     DetailScreen(
         viewModel = vm,
         pluginNames = pluginNames,
@@ -368,13 +390,14 @@ private fun detailRoute(
     anilistId: Int? = null,
     episode: Int? = null,
 ): String {
-    val q = buildList {
-        add("source=${Uri.encode(source.orEmpty())}")
-        add("url=${Uri.encode(url.orEmpty())}")
-        add("title=${Uri.encode(title.orEmpty())}")
-        add("anilistId=${anilistId ?: -1}")
-        add("episode=${episode ?: -1}")
-    }.joinToString("&")
+    val q =
+        buildList {
+            add("source=${Uri.encode(source.orEmpty())}")
+            add("url=${Uri.encode(url.orEmpty())}")
+            add("title=${Uri.encode(title.orEmpty())}")
+            add("anilistId=${anilistId ?: -1}")
+            add("episode=${episode ?: -1}")
+        }.joinToString("&")
     return "detail?$q"
 }
 
@@ -385,16 +408,20 @@ private data class TabSpec(
     val selectedIcon: ImageVector,
 )
 
-private val tabs = listOf(
-    TabSpec("home", "Início", Icons.Outlined.Home, Icons.Rounded.Home),
-    TabSpec("search", "Buscar", Icons.Outlined.Search, Icons.Rounded.Search),
-    TabSpec("library", "Biblioteca", Icons.Outlined.Bookmarks, Icons.Rounded.Bookmarks),
-    TabSpec("downloads", "Downloads", Icons.Outlined.Download, Icons.Rounded.Download),
-    TabSpec("settings", "Ajustes", Icons.Outlined.Settings, Icons.Rounded.Settings),
-)
+private val tabs =
+    listOf(
+        TabSpec("home", "Início", Icons.Outlined.Home, Icons.Rounded.Home),
+        TabSpec("search", "Buscar", Icons.Outlined.Search, Icons.Rounded.Search),
+        TabSpec("library", "Biblioteca", Icons.Outlined.Bookmarks, Icons.Rounded.Bookmarks),
+        TabSpec("downloads", "Downloads", Icons.Outlined.Download, Icons.Rounded.Download),
+        TabSpec("settings", "Ajustes", Icons.Outlined.Settings, Icons.Rounded.Settings),
+    )
 
 @Composable
-private fun AniBottomBar(currentRoute: String, onSelect: (String) -> Unit) {
+private fun AniBottomBar(
+    currentRoute: String,
+    onSelect: (String) -> Unit,
+) {
     val colors = LocalAniColors.current
     Column(Modifier.fillMaxWidth().background(colors.canvasWeak)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))

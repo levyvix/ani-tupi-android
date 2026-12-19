@@ -20,7 +20,13 @@ interface ScraperPlugin {
         params: Map<String, String>? = null,
     ): List<ScrapedEpisodes>
 
-    fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>)
+    fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    )
 }
 
-class PluginException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class PluginException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)

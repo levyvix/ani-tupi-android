@@ -23,21 +23,23 @@ class AnimeFirePlugin : ScraperPlugin {
     private val apiBaseUrl = "https://api.animefire.one"
     private val siteBaseUrl = "https://animefire.one"
 
-    private val apiHeaders = mapOf(
-        "User-Agent" to Http.USER_AGENT,
-        "Accept" to "application/json, text/plain, */*",
-        "Accept-Language" to "en-US,en;q=0.9",
-        "Referer" to "$siteBaseUrl/",
-    )
+    private val apiHeaders =
+        mapOf(
+            "User-Agent" to Http.USER_AGENT,
+            "Accept" to "application/json, text/plain, */*",
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Referer" to "$siteBaseUrl/",
+        )
 
     private fun seasonNumbers(animeId: String): List<Int> {
-        val data = try {
-            val text = Http.getText("$apiBaseUrl/anime/$animeId", headers = apiHeaders)
-            val payload = Http.json.parseToJsonElement(text)
-            ((payload as? JsonObject)?.get("data") as? JsonObject) ?: JsonObject(emptyMap())
-        } catch (_: Exception) {
-            return listOf(1)
-        }
+        val data =
+            try {
+                val text = Http.getText("$apiBaseUrl/anime/$animeId", headers = apiHeaders)
+                val payload = Http.json.parseToJsonElement(text)
+                ((payload as? JsonObject)?.get("data") as? JsonObject) ?: JsonObject(emptyMap())
+            } catch (_: Exception) {
+                return listOf(1)
+            }
 
         val numbers = sortedSetOf<Int>()
         val seasons = data["seasons"] as? JsonArray
@@ -81,12 +83,14 @@ class AnimeFirePlugin : ScraperPlugin {
         return try {
             val uri = URI(url)
             val rawQuery = uri.rawQuery ?: return url
-            val kept = rawQuery.split("&")
-                .filter { it.isNotEmpty() }
-                .filter { pair ->
-                    val key = decodeQueryPart(pair.substringBefore("="))
-                    key != "ip"
-                }
+            val kept =
+                rawQuery
+                    .split("&")
+                    .filter { it.isNotEmpty() }
+                    .filter { pair ->
+                        val key = decodeQueryPart(pair.substringBefore("="))
+                        key != "ip"
+                    }
             val scheme = uri.scheme
             val authority = uri.rawAuthority
             if (scheme == null || authority == null) return url
@@ -95,14 +99,15 @@ class AnimeFirePlugin : ScraperPlugin {
             if (kept.isEmpty()) {
                 "$scheme://$authority$path$fragment"
             } else {
-                val query = kept.joinToString("&") { pair ->
-                    val index = pair.indexOf('=')
-                    val rawKey = if (index >= 0) pair.substring(0, index) else pair
-                    val rawValue = if (index >= 0) pair.substring(index + 1) else ""
-                    val key = decodeQueryPart(rawKey)
-                    val value = decodeQueryPart(rawValue)
-                    "${PluginKit.urlEncode(key)}=${PluginKit.urlEncode(value)}"
-                }
+                val query =
+                    kept.joinToString("&") { pair ->
+                        val index = pair.indexOf('=')
+                        val rawKey = if (index >= 0) pair.substring(0, index) else pair
+                        val rawValue = if (index >= 0) pair.substring(index + 1) else ""
+                        val key = decodeQueryPart(rawKey)
+                        val value = decodeQueryPart(rawValue)
+                        "${PluginKit.urlEncode(key)}=${PluginKit.urlEncode(value)}"
+                    }
                 "$scheme://$authority$path?$query$fragment"
             }
         } catch (_: Exception) {
@@ -119,8 +124,9 @@ class AnimeFirePlugin : ScraperPlugin {
 
     private fun resolveIfBlogger(url: String?): String? {
         if (url.isNullOrEmpty()) return url
-        val match = Regex("""blogger\.com/video\.g\?token=([^&\s]+)""").find(url)
-            ?: return url
+        val match =
+            Regex("""blogger\.com/video\.g\?token=([^&\s]+)""").find(url)
+                ?: return url
         return try {
             BloggerResolver.resolveBloggerToken(match.groupValues[1]) ?: url
         } catch (_: Exception) {
@@ -128,7 +134,10 @@ class AnimeFirePlugin : ScraperPlugin {
         }
     }
 
-    private fun animeId(url: String, params: Map<String, String>?): String? {
+    private fun animeId(
+        url: String,
+        params: Map<String, String>?,
+    ): String? {
         val fromParams = params?.get("anime_id")
         if (!fromParams.isNullOrEmpty()) return fromParams
         val parts = pathParts(url)
@@ -145,16 +154,23 @@ class AnimeFirePlugin : ScraperPlugin {
     }
 
     private fun pathParts(url: String): List<String> {
-        val path = try {
-            URI(url).rawPath ?: ""
-        } catch (_: Exception) {
-            url.substringBefore("#").substringBefore("?").substringAfter("://")
-                .substringAfter("/", "")
-        }
+        val path =
+            try {
+                URI(url).rawPath ?: ""
+            } catch (_: Exception) {
+                url
+                    .substringBefore("#")
+                    .substringBefore("?")
+                    .substringAfter("://")
+                    .substringAfter("/", "")
+            }
         return path.split("/").filter { it.isNotEmpty() }
     }
 
-    private fun matchingTitle(titles: JsonObject, query: String): String? {
+    private fun matchingTitle(
+        titles: JsonObject,
+        query: String,
+    ): String? {
         val languagePriority = listOf("BR", "US", "JP")
         val candidates = mutableListOf<String>()
         for (language in languagePriority) {
@@ -183,8 +199,7 @@ class AnimeFirePlugin : ScraperPlugin {
         return candidates[bestIndex]
     }
 
-    private fun tokens(text: String): Set<String> =
-        Regex("""[\p{L}\p{N}_]+""").findAll(text).map { it.value }.toSet()
+    private fun tokens(text: String): Set<String> = Regex("""[\p{L}\p{N}_]+""").findAll(text).map { it.value }.toSet()
 
     override fun searchAnime(query: String): List<AnimeMetadata> {
         val url = "$apiBaseUrl/animes/pesquisar?q=${PluginKit.urlEncode(query)}"
@@ -196,11 +211,12 @@ class AnimeFirePlugin : ScraperPlugin {
             val result = element as? JsonObject ?: continue
             if (!jsonTruthy(result["id"])) continue
             val titlesElement = result["titles"]
-            val title = when (titlesElement) {
-                is JsonObject -> matchingTitle(titlesElement, query)
-                is JsonPrimitive -> if (titlesElement is JsonNull) null else titlesElement.contentOrNull
-                else -> null
-            }
+            val title =
+                when (titlesElement) {
+                    is JsonObject -> matchingTitle(titlesElement, query)
+                    is JsonPrimitive -> if (titlesElement is JsonNull) null else titlesElement.contentOrNull
+                    else -> null
+                }
             if (title.isNullOrEmpty()) continue
             val animeIdValue = jsonString(result["id"]) ?: continue
             validResults.add(title to animeIdValue)
@@ -243,8 +259,9 @@ class AnimeFirePlugin : ScraperPlugin {
             if (animeIdValue != null) {
                 val text = Http.getText("$apiBaseUrl/anime/$animeIdValue", headers = apiHeaders)
                 val payload = Http.json.parseToJsonElement(text)
-                val animeData = (payload as? JsonObject)?.get("data") as? JsonObject
-                    ?: JsonObject(emptyMap())
+                val animeData =
+                    (payload as? JsonObject)?.get("data") as? JsonObject
+                        ?: JsonObject(emptyMap())
                 val episodes = animeData["episodes"] as? JsonArray ?: return emptyList()
 
                 val bySeason = sortedMapOf<Int, MutableList<EpisodeEntry>>()
@@ -255,7 +272,8 @@ class AnimeFirePlugin : ScraperPlugin {
                     val number = integerValue(episode["number"]) ?: continue
                     val id = jsonString(episode["id"]) ?: continue
                     val title = jsonString(episode["title"])
-                    bySeason.getOrPut(season) { mutableListOf() }
+                    bySeason
+                        .getOrPut(season) { mutableListOf() }
                         .add(EpisodeEntry(id = id, number = number, title = title))
                 }
 
@@ -266,10 +284,11 @@ class AnimeFirePlugin : ScraperPlugin {
                 for ((season, seasonEpisodes) in bySeason) {
                     if (requestedSeason != null && season != requestedSeason) continue
                     val ordered = seasonEpisodes.sortedBy { it.number }
-                    val titles = ordered.map { episode ->
-                        val suffix = if (!episode.title.isNullOrEmpty()) " - ${episode.title}" else ""
-                        "Episódio ${episode.number}$suffix"
-                    }
+                    val titles =
+                        ordered.map { episode ->
+                            val suffix = if (!episode.title.isNullOrEmpty()) " - ${episode.title}" else ""
+                            "Episódio ${episode.number}$suffix"
+                        }
                     val urls = ordered.map { "$apiBaseUrl/episode/${it.id}" }
                     batches.add(
                         ScrapedEpisodes(
@@ -286,38 +305,47 @@ class AnimeFirePlugin : ScraperPlugin {
             // Legacy AnimeFire links still use the old HTML episode list.
             val text = Http.getText(url)
             val page = Jsoup.parse(text)
-            val episodeLinks = page.select("a.lEp")
-                .map { it.attr("href") }
-                .filter { it.isNotEmpty() }
+            val episodeLinks =
+                page
+                    .select("a.lEp")
+                    .map { it.attr("href") }
+                    .filter { it.isNotEmpty() }
             if (episodeLinks.isEmpty()) return emptyList()
 
-            val titles = episodeLinks.map { href ->
-                val match = Regex("""/(\d+(?:\.\d+)?)$""").find(href)
-                if (match != null) match.groupValues[1] else href.substringAfterLast("/")
-            }
+            val titles =
+                episodeLinks.map { href ->
+                    val match = Regex("""/(\d+(?:\.\d+)?)$""").find(href)
+                    if (match != null) match.groupValues[1] else href.substringAfterLast("/")
+                }
             listOf(ScrapedEpisodes(titles = titles, urls = episodeLinks, source = name))
         } catch (_: Exception) {
             emptyList()
         }
     }
 
-    override fun searchPlayerSrc(url: String, container: MutableList<PlayerSource>) {
+    override fun searchPlayerSrc(
+        url: String,
+        container: MutableList<PlayerSource>,
+    ) {
         try {
-            val streamHeaders = mapOf(
-                "Referer" to url,
-                "User-Agent" to Http.USER_AGENT,
-            )
+            val streamHeaders =
+                mapOf(
+                    "Referer" to url,
+                    "User-Agent" to Http.USER_AGENT,
+                )
             val epId = episodeId(url)
-            val host = try {
-                URI(url).host?.lowercase(Locale.ROOT).orEmpty()
-            } catch (_: Exception) {
-                ""
-            }
+            val host =
+                try {
+                    URI(url).host?.lowercase(Locale.ROOT).orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
             if (epId != null && "animefire.one" in host) {
                 val text = Http.getText("$apiBaseUrl/episode/$epId", headers = apiHeaders)
                 val payload = Http.json.parseToJsonElement(text)
-                val episodeData = (payload as? JsonObject)?.get("data") as? JsonObject
-                    ?: JsonObject(emptyMap())
+                val episodeData =
+                    (payload as? JsonObject)?.get("data") as? JsonObject
+                        ?: JsonObject(emptyMap())
                 val streams = episodeData["streams"] as? JsonArray ?: JsonArray(emptyList())
                 for (element in streams) {
                     val stream = element as? JsonObject ?: continue

@@ -17,8 +17,7 @@ data class ScrapedEpisodes(
     val source: String,
     val season: Int = 1,
 ) {
-    fun isValid(): Boolean =
-        source.isNotBlank() && titles.size == urls.size && urls.all { it.startsWith("http") }
+    fun isValid(): Boolean = source.isNotBlank() && titles.size == urls.size && urls.all { it.startsWith("http") }
 }
 
 @Serializable
@@ -78,6 +77,8 @@ data class AppSettings(
     val airingNotifications: Boolean = true,
     val airingAutoDownload: Boolean = false,
     val incognito: Boolean = false,
+    val githubToken: String? = null,
+    val lastUpdateCheck: Long = 0,
 )
 
 @Serializable

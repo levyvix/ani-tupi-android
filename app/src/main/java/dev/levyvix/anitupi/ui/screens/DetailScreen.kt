@@ -92,15 +92,17 @@ fun DetailScreen(
     var showDownloadDialog by remember { mutableStateOf(false) }
 
     val source = state.selectedSource
-    val historyEntry = remember(history, source) {
-        if (source != null) history.firstOrNull { it.source == source.source && it.animeUrl == source.url } else null
-    }
+    val historyEntry =
+        remember(history, source) {
+            if (source != null) history.firstOrNull { it.source == source.source && it.animeUrl == source.url } else null
+        }
 
     LaunchedEffect(state.episodes, state.pendingAutoPlay) {
         val wanted = state.pendingAutoPlay
         if (wanted != null && state.episodes.isNotEmpty()) {
-            val episode = state.episodes.firstOrNull { it.number == wanted }
-                ?: state.episodes.lastOrNull()
+            val episode =
+                state.episodes.firstOrNull { it.number == wanted }
+                    ?: state.episodes.lastOrNull()
             if (episode != null) {
                 viewModel.consumeAutoPlay()
                 viewModel.playEpisode(episode)
@@ -136,18 +138,20 @@ fun DetailScreen(
                             val firstEpisode = state.episodes.firstOrNull()
                             val continueEntry = historyEntry
                             PrimaryButton(
-                                text = when {
-                                    continueEntry != null && continueEntry.watchedEpisodes.isNotEmpty() ->
-                                        "Continuar EP ${continueEntry.episodeNumber}"
-                                    firstEpisode != null -> "Assistir EP ${firstEpisode.number}"
-                                    else -> "Assistir"
-                                },
+                                text =
+                                    when {
+                                        continueEntry != null && continueEntry.watchedEpisodes.isNotEmpty() ->
+                                            "Continuar EP ${continueEntry.episodeNumber}"
+                                        firstEpisode != null -> "Assistir EP ${firstEpisode.number}"
+                                        else -> "Assistir"
+                                    },
                                 icon = Icons.Rounded.PlayArrow,
                                 enabled = state.episodes.isNotEmpty() && !state.episodesLoading,
                                 onClick = {
-                                    val target = historyEntry?.let { entry ->
-                                        state.episodes.firstOrNull { it.number == entry.episodeNumber }
-                                    } ?: state.episodes.firstOrNull()
+                                    val target =
+                                        historyEntry?.let { entry ->
+                                            state.episodes.firstOrNull { it.number == entry.episodeNumber }
+                                        } ?: state.episodes.firstOrNull()
                                     if (target != null) {
                                         viewModel.playEpisode(target)
                                         onPlay()
@@ -167,11 +171,16 @@ fun DetailScreen(
                             val media = state.media
                             val entry = media?.mediaListEntry
                             SecondaryButton(
-                                text = when {
-                                    entry != null -> "${AlStatus.fromRaw(entry.status)?.label ?: "Na lista"} · EP ${entry.progress ?: 0}"
-                                    media != null -> "Adicionar à minha lista"
-                                    else -> "Sem dados do AniList"
-                                },
+                                text =
+                                    when {
+                                        entry != null ->
+                                            "${AlStatus
+                                                .fromRaw(
+                                                    entry.status,
+                                                )?.label ?: "Na lista"} · EP ${entry.progress ?: 0}"
+                                        media != null -> "Adicionar à minha lista"
+                                        else -> "Sem dados do AniList"
+                                    },
                                 icon = if (entry != null) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkAdd,
                                 enabled = media != null,
                                 onClick = {
@@ -186,7 +195,14 @@ fun DetailScreen(
                             if (media != null && state.loggedIn) {
                                 SecondaryButton(
                                     text = if (state.binding?.enabled == true) "Monitorando" else "Monitorar",
-                                    icon = if (state.binding?.enabled == true) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                                    icon =
+                                        if (state.binding?.enabled ==
+                                            true
+                                        ) {
+                                            Icons.Rounded.NotificationsActive
+                                        } else {
+                                            Icons.Rounded.NotificationsOff
+                                        },
                                     onClick = viewModel::toggleAiring,
                                 )
                             }
@@ -214,8 +230,7 @@ fun DetailScreen(
                                                 1.dp,
                                                 if (selected) colors.accent else colors.border,
                                                 RoundedCornerShape(Dimens.smallRadius),
-                                            )
-                                            .clickable { viewModel.selectSource(src) }
+                                            ).clickable { viewModel.selectSource(src) }
                                             .padding(horizontal = 11.dp, vertical = 7.dp),
                                     ) {
                                         Text(
@@ -249,7 +264,9 @@ fun DetailScreen(
                             EmptyState(
                                 icon = Icons.Rounded.PlayArrow,
                                 title = "Nenhuma fonte encontrada",
-                                description = "Nenhum plugin habilitado retornou este anime. Tente buscar por outro título ou habilite mais fontes em Ajustes.",
+                                description =
+                                    "Nenhum plugin habilitado retornou este anime. " +
+                                        "Tente buscar por outro título ou habilite mais fontes em Ajustes.",
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
                         }
@@ -285,9 +302,10 @@ fun DetailScreen(
                 if (media != null) {
                     item {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            val description = remember(media.description) {
-                                media.description?.let { Jsoup.parse(it).text() }.orEmpty()
-                            }
+                            val description =
+                                remember(media.description) {
+                                    media.description?.let { Jsoup.parse(it).text() }.orEmpty()
+                                }
                             if (description.isNotBlank()) {
                                 Text("Sobre", style = MaterialTheme.typography.titleLarge, color = colors.text)
                                 Spacer(Modifier.height(8.dp))
@@ -298,21 +316,31 @@ fun DetailScreen(
                                 )
                                 Spacer(Modifier.height(18.dp))
                             }
-                            val relations = media.relations?.edges.orEmpty()
-                                .filter { it.node != null && it.relationType in listOf("SEQUEL", "PREQUEL", "SIDE_STORY", "ALTERNATIVE", "SPIN_OFF") }
+                            val relations =
+                                media.relations
+                                    ?.edges
+                                    .orEmpty()
+                                    .filter {
+                                        it.node != null &&
+                                            it.relationType in listOf("SEQUEL", "PREQUEL", "SIDE_STORY", "ALTERNATIVE", "SPIN_OFF")
+                                    }
                             if (relations.isNotEmpty()) {
                                 Text("Relacionados", style = MaterialTheme.typography.titleLarge, color = colors.text)
                                 Spacer(Modifier.height(8.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     relations.take(8).forEach { edge ->
                                         val node = edge.node ?: return@forEach
-                                        val label = when (edge.relationType) {
-                                            "SEQUEL" -> "Sequência"
-                                            "PREQUEL" -> "Prequela"
-                                            "SIDE_STORY" -> "História paralela"
-                                            "SPIN_OFF" -> "Spin-off"
-                                            else -> "Alternativo"
-                                        }
+                                        val label =
+                                            when (edge.relationType) {
+                                                "SEQUEL" -> "Sequência"
+                                                "PREQUEL" -> "Prequela"
+                                                "SIDE_STORY" -> "História paralela"
+                                                "SPIN_OFF" -> "Spin-off"
+                                                else -> "Alternativo"
+                                            }
                                         Box(
                                             Modifier
                                                 .background(colors.surface, RoundedCornerShape(Dimens.smallRadius))
@@ -412,7 +440,11 @@ fun DetailScreen(
 }
 
 @Composable
-private fun HeroHeader(media: AlMedia?, title: String, historyEntry: HistoryEntry?) {
+private fun HeroHeader(
+    media: AlMedia?,
+    title: String,
+    historyEntry: HistoryEntry?,
+) {
     val colors = LocalAniColors.current
     val backdrop = media?.bannerImage ?: media?.cover
     Box(Modifier.fillMaxWidth().height(310.dp)) {
@@ -456,11 +488,18 @@ private fun HeroHeader(media: AlMedia?, title: String, historyEntry: HistoryEntr
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            val alt = media?.title?.english?.takeIf { it.isNotBlank() && it != media?.title?.romaji }
-                ?: media?.title?.native?.takeIf { it.isNotBlank() }
+            val alt =
+                media?.title?.english?.takeIf { it.isNotBlank() && it != media?.title?.romaji }
+                    ?: media?.title?.native?.takeIf { it.isNotBlank() }
             if (alt != null) {
                 Spacer(Modifier.height(3.dp))
-                Text(alt, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB8B8B8), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    alt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFB8B8B8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(Modifier.height(10.dp))
             if (media != null) {
@@ -483,7 +522,8 @@ private fun HeroHeader(media: AlMedia?, title: String, historyEntry: HistoryEntr
             if (historyEntry != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Assistindo · EP ${historyEntry.episodeNumber}" + if (historyEntry.totalEpisodes > 0) " de ${historyEntry.totalEpisodes}" else "",
+                    "Assistindo · EP ${historyEntry.episodeNumber}" +
+                        if (historyEntry.totalEpisodes > 0) " de ${historyEntry.totalEpisodes}" else "",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accent,
                 )
@@ -493,7 +533,10 @@ private fun HeroHeader(media: AlMedia?, title: String, historyEntry: HistoryEntr
 }
 
 @Composable
-private fun ScoreChip(value: String, label: String) {
+private fun ScoreChip(
+    value: String,
+    label: String,
+) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = Color(0xFFF5F5F5), fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(3.dp))
@@ -501,11 +544,12 @@ private fun ScoreChip(value: String, label: String) {
     }
 }
 
-private fun formatCompact(value: Int): String = when {
-    value >= 1_000_000 -> String.format("%.1fM", value / 1_000_000.0)
-    value >= 1_000 -> String.format("%.1fK", value / 1_000.0)
-    else -> value.toString()
-}
+private fun formatCompact(value: Int): String =
+    when {
+        value >= 1_000_000 -> String.format("%.1fM", value / 1_000_000.0)
+        value >= 1_000 -> String.format("%.1fK", value / 1_000.0)
+        else -> value.toString()
+    }
 
 @Composable
 private fun EpisodeRow(
@@ -665,8 +709,7 @@ private fun AniListEditDialog(
                                 .clickable {
                                     status = option
                                     if (option == AlStatus.COMPLETED && total > 0) progress = total
-                                }
-                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                                }.padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 option.label,
