@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val baseVersionName = rootProject.file("VERSION").readText().trim()
+
 android {
     namespace = "dev.levyvix.anitupi"
     compileSdk {
@@ -14,8 +16,8 @@ android {
         applicationId = "dev.levyvix.anitupi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.environmentVariable("APP_VERSION_CODE").orNull?.toIntOrNull() ?: 1
+        versionName = providers.environmentVariable("APP_VERSION_NAME").orNull ?: baseVersionName
         vectorDrawables.useSupportLibrary = true
     }
 

@@ -84,6 +84,12 @@ O WebView interno captura o `access_token` do redirecionamento da página de pin
 
 GPL-3.0, em linha com o projeto ani-tupi original.
 
+## Releases automáticas
+
+Todo push em `main` (ou execução manual em **Actions → Release APK**) roda os testes, compila o APK debug e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
+
+O APK também fica disponível como artefato do workflow. Para instalar no celular, baixe o APK da release mais recente e permita a instalação de fontes desconhecidas.
+
 ## Capturas
 
 | Início | Detalhes | Player |
