@@ -2,7 +2,11 @@ package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.anilist.AlAiring
 import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlRelationEdge
+import dev.levyvix.anitupi.data.anilist.AlRelationNode
+import dev.levyvix.anitupi.data.anilist.AlRelations
 import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.anilist.AlTitle
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.model.AnimeMetadata
 import dev.levyvix.anitupi.data.model.Episode
@@ -10,6 +14,7 @@ import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.model.SearchRanking
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.plugins.AnimeRepository
+import dev.levyvix.anitupi.data.plugins.AnimesOnlineIOPlugin
 import dev.levyvix.anitupi.data.plugins.PluginKit
 import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
@@ -70,6 +75,12 @@ class CoreLogicTest {
         assertEquals(2, TextUtils.seasonNumber("Anime Temporada 2"))
         assertEquals(3, TextUtils.seasonNumber("Anime 3rd Season"))
         assertEquals(1, TextUtils.seasonNumber("Anime"))
+        assertEquals(2, TextUtils.explicitSeasonNumber("Anime Temporada 2"))
+        assertNull(TextUtils.explicitSeasonNumber("Anime"))
+        assertEquals("Tougen Anki", TextUtils.stripAudioSuffix("Tougen Anki - Dublado"))
+        assertEquals("Tougen Anki", TextUtils.stripAudioSuffix("Tougen Anki Dublado"))
+        assertEquals("Kusuriya no Hitorigoto", TextUtils.stripSeasonMarker("Kusuriya no Hitorigoto 3rd Season", 3))
+        assertEquals("Tougen Anki", TextUtils.stripSeasonMarker("Tougen Anki Temporada 2", 2))
     }
 
     @Test
@@ -256,14 +267,109 @@ class CoreLogicTest {
     }
 
     @Test
-    fun filtersSourcesByDesiredSeason() {
-        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto 3rd Season", emptyMap(), 3))
-        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto 3rd Season - Dublado", emptyMap(), 3))
-        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "3"), 3))
-        assertFalse(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", emptyMap(), 3))
-        assertFalse(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "1"), 3))
-        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Kusuriya no Hitorigoto", mapOf("season" to "1"), 1))
-        assertTrue(DetailViewModel.matchesDesiredSeasonTitle("Qualquer Anime", emptyMap(), 1))
+    fun matchesTougenAnkiSequelWithoutLeakingSeasonOneOrOtherShows() {
+        val sequel =
+            AlMedia(
+                id = 204650,
+                title = AlTitle(romaji = "Tougen Anki: Nikko・Kegon no Taki-hen"),
+                relations =
+                    AlRelations(
+                        edges =
+                            listOf(
+                                AlRelationEdge(
+                                    relationType = "PREQUEL",
+                                    node =
+                                        AlRelationNode(
+                                            id = 177474,
+                                            title = AlTitle(romaji = "Tougen Anki"),
+                                            format = "TV",
+                                        ),
+                                ),
+                            ),
+                    ),
+            )
+        val context = DetailViewModel.buildSourceContext(sequel, sequel.displayTitle)
+        assertEquals(2, context.desiredSeason)
+        // Exact sequel title from separate-page sources (including audio suffix).
+        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
+        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki Nikko Kegon no Taki-hen - Dublado", emptyMap(), context))
+        // Season-tagged entries of the same franchise.
+        assertEquals(
+            1,
+            DetailViewModel.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context),
+        )
+        assertEquals(1, DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
+        // First season and unrelated site content must be rejected.
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki", emptyMap(), context))
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki Temporada 1 Dublado", mapOf("season" to "1"), context))
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "1"), context))
+        assertNull(DetailViewModel.sourceMatchTier("One Piece Dublado", emptyMap(), context))
+    }
+
+    @Test
+    fun matchesFirstSeasonAndRejectsOtherSeasonsAndUnrelated() {
+        val seasonOne = AlMedia(id = 177474, title = AlTitle(romaji = "Tougen Anki"))
+        val context = DetailViewModel.buildSourceContext(seasonOne, seasonOne.displayTitle)
+        assertEquals(1, context.desiredSeason)
+        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki", emptyMap(), context))
+        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki Dublado", emptyMap(), context))
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context))
+        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
+        assertNull(DetailViewModel.sourceMatchTier("One Piece Dublado", emptyMap(), context))
+    }
+
+    @Test
+    fun matchesSeasonTaggedSourcesForExplicitSeasonAnime() {
+        val media = AlMedia(id = 1, title = AlTitle(romaji = "Kusuriya no Hitorigoto 3rd Season"))
+        val context = DetailViewModel.buildSourceContext(media, media.displayTitle)
+        assertEquals(3, context.desiredSeason)
+        assertEquals(2, DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context))
+        assertEquals(
+            2,
+            DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season - Dublado", emptyMap(), context),
+        )
+        assertEquals(1, DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "3"), context))
+        assertEquals(
+            1,
+            DetailViewModel.sourceMatchTier(
+                "Kusuriya no Hitorigoto Temporada 3 Legendado",
+                mapOf("season" to "3"),
+                context,
+            ),
+        )
+        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", emptyMap(), context))
+        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "1"), context))
+        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "2"), context))
+    }
+
+    @Test
+    fun animesOnlineIoIgnoresPopularBoxWhenSearchHasNoResults() {
+        val plugin = AnimesOnlineIOPlugin()
+        val html =
+            """
+            <main><div class="postbody">
+              <div class="bixbox bbnofrm clean-home-popular">
+                <div class="releases hothome"><h2>Popular Hoje</h2></div>
+                <article class="bs"><a href="https://animesonline.io/anime/one-piece-dublado-online/" title="One Piece Dublado"></a></article>
+              </div>
+              <div class="bixbox">
+                <div class="releases"><h1><span>Buscar 'Tougen Anki'</span></h1></div>
+                <article class="bs"><a href="https://animesonline.io/anime/tougen-anki/" title="Tougen Anki"></a></article>
+              </div>
+            </div></main>
+            """.trimIndent()
+        assertEquals(listOf("Tougen Anki"), plugin.parseSearchResults(html).map { it.title })
+        val noResultsHtml =
+            """
+            <main><div class="postbody">
+              <div class="bixbox bbnofrm clean-home-popular">
+                <div class="releases hothome"><h2>Popular Hoje</h2></div>
+                <article class="bs"><a href="https://animesonline.io/anime/one-piece-dublado-online/" title="One Piece Dublado"></a></article>
+              </div>
+            </div></main>
+            """.trimIndent()
+        assertTrue(plugin.parseSearchResults(noResultsHtml).isEmpty())
     }
 
     @Test

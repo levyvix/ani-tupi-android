@@ -36,13 +36,25 @@ object TextUtils {
         return match.value.toIntOrNull()?.takeIf { it > 0 }
     }
 
+    private val audioSuffix =
+        Regex("""(?i)(?:\s*[-–—|:]\s*|\s+)\(?(?:dublado|legendado)\)?\s*$""")
+
+    /** Removes trailing audio labels ("Dublado", "Legendado") from source titles. */
+    fun stripAudioSuffix(title: String): String = title.replace(audioSuffix, "").trim()
+
+    /** Normalizes a source title for comparison against AniList titles. */
+    fun normalizeSourceTitle(title: String): String = normalizeTitleForDedup(stripAudioSuffix(title))
+
+    private val episodeMarker = Regex("""(?i)\b(epis[oó]dio|ep\.?)\s*(\d+)\b""")
+
     private val seasonPatterns =
         listOf(
             Regex("(?i)(?:temporada|season)\\s*(\\d+)"),
             Regex("(?i)(\\d+)(?:nd|rd|th|st)\\s*season"),
         )
 
-    fun seasonNumber(title: String): Int {
+    /** Returns the season explicitly present in the title, or null when absent. */
+    fun explicitSeasonNumber(title: String): Int? {
         for (pattern in seasonPatterns) {
             val value =
                 pattern
@@ -52,10 +64,36 @@ object TextUtils {
                     ?.toIntOrNull()
             if (value != null && value > 0) return value
         }
-        return 1
+        return null
     }
 
-    private val episodeMarker = Regex("""(?i)\b(epis[oó]dio|ep\.?)\s*(\d+)\b""")
+    fun seasonNumber(title: String): Int = explicitSeasonNumber(title) ?: 1
+
+    /** Removes a "Temporada N"/"Nth Season"/trailing number season marker from a title. */
+    fun stripSeasonMarker(
+        title: String,
+        season: Int? = null,
+    ): String {
+        var result = title.trim()
+        val patterns =
+            if (season != null) {
+                val n = Regex.escape(season.toString())
+                listOf(
+                    Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*0*$n\\b"),
+                    Regex("(?i)\\s*[-–—|:]?\\s*0*$n(?:nd|rd|th|st)\\s*season\\b"),
+                    Regex("(?i)\\s+0*$n\\s*$"),
+                )
+            } else {
+                listOf(
+                    Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*\\d+\\b"),
+                    Regex("(?i)\\s*[-–—|:]?\\s*\\d+(?:nd|rd|th|st)\\s*season\\b"),
+                )
+            }
+        for (pattern in patterns) {
+            result = pattern.replace(result, " ").trim()
+        }
+        return result.replace(spaces, " ").trim()
+    }
 
     /**
      * Episode rows have limited width: when a plugin prefixes the anime name

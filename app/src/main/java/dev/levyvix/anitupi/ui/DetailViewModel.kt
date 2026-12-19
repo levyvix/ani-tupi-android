@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
 import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlRelationNode
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AnimeSource
@@ -56,6 +57,7 @@ class DetailViewModel(
     private val episodesBySource = mutableMapOf<String, List<Episode>>()
     private val episodeErrors = mutableMapOf<String, String>()
     private val loadingEpisodeSources = mutableSetOf<String>()
+    private var matchContext: SourceMatchContext? = null
 
     // Official ani-tupi priority order: dattebayo, anitube, otakulogia, sushianimes, ...
     private val priorityOrder: List<String> = container.plugins.all.map { it.name }
@@ -98,6 +100,8 @@ class DetailViewModel(
                 } else {
                     null
                 }
+            val context = buildSourceContext(media, resolvedTitle)
+            matchContext = context
             _state.value =
                 _state.value.copy(
                     loading = false,
@@ -111,7 +115,7 @@ class DetailViewModel(
             if (explicit != null) loadEpisodesFor(explicit)
             // Sources stream in as each plugin answers; every source loads episodes in
             // parallel and contributes to the merged list (official priority order).
-            launch { discoverSources(media, resolvedTitle, listOfNotNull(explicit)) }
+            launch { discoverSources(media, resolvedTitle, listOfNotNull(explicit), context) }
         }
     }
 
@@ -155,9 +159,9 @@ class DetailViewModel(
         media: AlMedia?,
         title: String,
         initial: List<AnimeSource>,
+        context: SourceMatchContext,
     ) {
         val primary = title.ifBlank { media?.displayTitle.orEmpty() }.trim()
-        val desiredSeason = TextUtils.seasonNumber(primary)
         val secondary =
             buildList {
                 media?.title?.romaji?.let { if (it.isNotBlank()) add(it) }
@@ -174,17 +178,23 @@ class DetailViewModel(
         suspend fun runQuery(query: String) {
             try {
                 container.anime.searchIncremental(query) { hits ->
-                    val incoming =
-                        hits.flatMap { hit ->
-                            hit.sources.filter { source ->
-                                // Never let a season 1 page play as season 3 (or vice versa).
-                                matchesDesiredSeason(hit.title, source.params, desiredSeason) &&
-                                    source.source !in seenPlugins
+                    // Pick the best relevant source per plugin: exact media-title match
+                    // first, then a matching season entry. Unrelated hits (popular lists,
+                    // other seasons/shows) are discarded instead of becoming a source.
+                    val selected = LinkedHashMap<String, Pair<AnimeSource, Int>>()
+                    for (hit in hits) {
+                        for (source in hit.sources) {
+                            if (source.source in seenPlugins) continue
+                            val tier = sourceMatchTier(hit.title, source.params, context) ?: continue
+                            val current = selected[source.source]
+                            if (current == null || tier > current.second) {
+                                selected[source.source] = source to tier
                             }
                         }
-                    if (incoming.isNotEmpty()) {
+                    }
+                    if (selected.isNotEmpty()) {
                         // One chip per plugin; earlier (higher-ranked) queries keep priority.
-                        val fresh = incoming.distinctBy { it.source }
+                        val fresh = selected.values.map { it.first }
                         merged = (merged + fresh).distinctBy { it.source }.sortedBy { priorityIndex(it.source) }
                         seenPlugins.addAll(fresh.map { it.source })
                         _state.value = _state.value.copy(sources = merged)
@@ -210,12 +220,6 @@ class DetailViewModel(
         }
         _state.value = _state.value.copy(sourcesDone = true)
     }
-
-    private fun matchesDesiredSeason(
-        hitTitle: String,
-        params: Map<String, String>,
-        desiredSeason: Int,
-    ): Boolean = matchesDesiredSeasonTitle(hitTitle, params, desiredSeason)
 
     /** "Todas as fontes" mode: merge every source using the official priority order. */
     fun selectAllSources() {
@@ -246,6 +250,7 @@ class DetailViewModel(
                             animeTitle = animeTitle,
                             animeUrl = source.url,
                             params = source.params,
+                            fallbackSeason = matchContext?.desiredSeason,
                         )
                     }
                 episodesBySource[source.source] = episodes
@@ -519,26 +524,131 @@ class DetailViewModel(
         }
 
         /**
-         * A source is compatible with a season-specific anime (e.g. "3rd Season")
-         * when its title or `season` param points to the same season. Non-season
-         * anime (season 1) accept every source.
+         * Builds the title/season context for source discovery. [desiredSeason] comes
+         * from an explicit "Season N"/"Temporada N" marker or, for subtitle sequels
+         * (e.g. "Tougen Anki: Nikko・Kegon no Taki-hen"), from an AniList PREQUEL TV
+         * relation whose title prefixes this one.
          */
-        fun matchesDesiredSeasonTitle(
+        fun buildSourceContext(
+            media: AlMedia?,
+            title: String,
+        ): SourceMatchContext {
+            val primary = title.trim()
+            val rawTitles =
+                buildList {
+                    if (primary.isNotEmpty()) add(primary)
+                    media
+                        ?.title
+                        ?.romaji
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::add)
+                    media
+                        ?.title
+                        ?.english
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::add)
+                    media
+                        ?.title
+                        ?.native
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::add)
+                }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val knownTitles =
+                rawTitles
+                    .map { TextUtils.normalizeSourceTitle(it) }
+                    .filter { it.isNotEmpty() }
+                    .toMutableSet()
+            val franchiseTitles = knownTitles.toMutableSet()
+            var desiredSeason = 1
+            for (raw in rawTitles) {
+                val explicit = TextUtils.explicitSeasonNumber(raw) ?: continue
+                if (explicit > 1) {
+                    desiredSeason = maxOf(desiredSeason, explicit)
+                    val base = TextUtils.normalizeSourceTitle(TextUtils.stripSeasonMarker(raw, explicit))
+                    if (base.isNotEmpty()) franchiseTitles.add(base)
+                }
+            }
+            if (desiredSeason <= 1) {
+                val currentTitle = primary.ifEmpty { media?.displayTitle.orEmpty() }
+                val prequelNode =
+                    media
+                        ?.relations
+                        ?.edges
+                        .orEmpty()
+                        .asSequence()
+                        .filter { it.relationType == "PREQUEL" }
+                        .mapNotNull { it.node }
+                        .filter { it.format in SERIES_FORMATS }
+                        .firstOrNull { node ->
+                            nodeTitles(node).any { hasSequelSeparator(currentTitle, it) }
+                        }
+                if (prequelNode != null) {
+                    val prequelTitles = nodeTitles(prequelNode)
+                    val prequelSeason = prequelTitles.maxOfOrNull { TextUtils.seasonNumber(it) } ?: 1
+                    desiredSeason = prequelSeason + 1
+                    for (prequelTitle in prequelTitles) {
+                        val normalized = TextUtils.normalizeSourceTitle(prequelTitle)
+                        if (normalized.isNotEmpty()) franchiseTitles.add(normalized)
+                        val season = TextUtils.explicitSeasonNumber(prequelTitle)
+                        val base = TextUtils.normalizeSourceTitle(TextUtils.stripSeasonMarker(prequelTitle, season))
+                        if (base.isNotEmpty()) franchiseTitles.add(base)
+                    }
+                }
+            }
+            return SourceMatchContext(desiredSeason, knownTitles, franchiseTitles)
+        }
+
+        private val SERIES_FORMATS = setOf("TV", "TV_SHORT", "ONA")
+
+        private fun nodeTitles(node: AlRelationNode): List<String> =
+            listOfNotNull(node.title?.romaji, node.title?.english, node.title?.native)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+        private fun hasSequelSeparator(
+            currentTitle: String,
+            prequelTitle: String,
+        ): Boolean {
+            val currentNorm = TextUtils.normalizeSourceTitle(currentTitle)
+            val prequelNorm = TextUtils.normalizeSourceTitle(prequelTitle)
+            if (prequelNorm.isEmpty() || !currentNorm.startsWith("$prequelNorm ")) return false
+            val raw = currentTitle.lowercase()
+            val prequelRaw = prequelTitle.trim().lowercase()
+            if (prequelRaw.isNotEmpty() && raw.startsWith(prequelRaw)) {
+                val rest = raw.substring(prequelRaw.length).trimStart()
+                return rest.startsWith(":") ||
+                    rest.startsWith("-") ||
+                    rest.startsWith("–") ||
+                    rest.startsWith("—") ||
+                    rest.startsWith("(")
+            }
+            // Accents/punctuation may differ from the relation title; the normalized prefix
+            // check above already proved the same franchise, so accept a subtitle separator.
+            return listOf(":", " - ", "–", "—", "(").any { it in raw }
+        }
+
+        /**
+         * Returns 2 for an exact media-title match, 1 for a season-tagged entry of the
+         * same franchise matching [SourceMatchContext.desiredSeason], or null for
+         * unrelated results (e.g. a site's "Popular Hoje" list hijacking a search).
+         */
+        fun sourceMatchTier(
             hitTitle: String,
             params: Map<String, String>,
-            desiredSeason: Int,
-        ): Boolean {
-            if (desiredSeason <= 1) return true
-            val fromParams = params["season"]?.toIntOrNull()
-            val fromTitle = TextUtils.seasonNumber(hitTitle)
+            context: SourceMatchContext,
+        ): Int? {
+            val normalized = TextUtils.normalizeSourceTitle(hitTitle)
+            if (normalized.isNotEmpty() && normalized in context.knownTitles) return 2
             val sourceSeason =
-                when {
-                    fromParams != null && fromParams > 1 -> fromParams
-                    fromTitle > 1 -> fromTitle
-                    fromParams != null -> fromParams
-                    else -> fromTitle
-                }
-            return sourceSeason == desiredSeason
+                params["season"]?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: TextUtils.explicitSeasonNumber(hitTitle)
+                    ?: return null
+            if (sourceSeason != context.desiredSeason) return null
+            val base =
+                TextUtils.normalizeSourceTitle(
+                    TextUtils.stripSeasonMarker(TextUtils.stripAudioSuffix(hitTitle), sourceSeason),
+                )
+            return if (base.isNotEmpty() && base in context.franchiseTitles) 1 else null
         }
 
         fun parseRange(
@@ -567,3 +677,9 @@ class DetailViewModel(
         }
     }
 }
+
+data class SourceMatchContext(
+    val desiredSeason: Int,
+    val knownTitles: Set<String>,
+    val franchiseTitles: Set<String>,
+)
