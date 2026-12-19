@@ -299,6 +299,21 @@ class LibraryViewModel(
         _loginError.value = null
     }
 
+    fun restoreBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ok =
+                withContext(Dispatchers.IO) {
+                    container.auth.restoreFromBackupUri(uri)
+                }
+            if (ok) {
+                _loginError.value = null
+                container.anilistRepo.refresh()
+            } else {
+                _loginError.value = "Arquivo de backup inválido ou sem permissão de leitura"
+            }
+        }
+    }
+
     fun select(status: AlStatus) {
         _selected.value = status
     }
