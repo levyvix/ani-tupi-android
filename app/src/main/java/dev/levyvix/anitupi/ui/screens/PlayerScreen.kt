@@ -733,7 +733,9 @@ fun PlayerScreen(
                                 modifier = Modifier.width(38.dp),
                             )
                             Text(
-                                episode.title.ifBlank { "Episódio ${episode.number}" },
+                                dev.levyvix.anitupi.data.model.TextUtils.episodeDisplayTitle(
+                                    episode.title.ifBlank { "Episódio ${episode.number}" },
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (current) colors.text else colors.textWeak,
                                 maxLines = 1,

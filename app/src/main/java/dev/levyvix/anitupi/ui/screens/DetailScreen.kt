@@ -633,7 +633,9 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                episode.title.ifBlank { "Episódio ${episode.number}" },
+                dev.levyvix.anitupi.data.model.TextUtils.episodeDisplayTitle(
+                    episode.title.ifBlank { "Episódio ${episode.number}" },
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.text,
                 maxLines = 1,

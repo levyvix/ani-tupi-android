@@ -54,6 +54,21 @@ object TextUtils {
         }
         return 1
     }
+
+    private val episodeMarker = Regex("""(?i)\b(epis[oó]dio|ep\.?)\s*(\d+)\b""")
+
+    /**
+     * Episode rows have limited width: when a plugin prefixes the anime name
+     * (e.g. "Jujutsu Kaisen 3 Episódio 20") keep only the episode part from the
+     * marker onwards so the episode number is never truncated ("Episódio 20").
+     */
+    fun episodeDisplayTitle(title: String): String {
+        val clean = title.trim().replace(spaces, " ")
+        if (clean.isEmpty()) return clean
+        val last = episodeMarker.findAll(clean).lastOrNull() ?: return clean
+        if (last.range.first == 0) return clean
+        return clean.substring(last.range.first).trim()
+    }
 }
 
 /** Ranking used to order multi-source search results (best match first). */

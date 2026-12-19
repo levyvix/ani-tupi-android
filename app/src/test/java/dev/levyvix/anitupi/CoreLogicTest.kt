@@ -51,6 +51,21 @@ class CoreLogicTest {
     }
 
     @Test
+    fun truncatesAnimePrefixFromEpisodeTitles() {
+        assertEquals("Episódio 20", TextUtils.episodeDisplayTitle("Jujutsu Kaisen 3 Episódio 20"))
+        assertEquals("Episódio 20", TextUtils.episodeDisplayTitle("  Jujutsu   Kaisen 3   Episódio   20  "))
+        assertEquals("Ep 20", TextUtils.episodeDisplayTitle("Jujutsu Kaisen 3 - Ep 20"))
+        assertEquals("Episódio 12 - O começo", TextUtils.episodeDisplayTitle("Anime X Episódio 12 - O começo"))
+        // Titles that already start with the episode marker keep their subtitle.
+        assertEquals(
+            "Episódio 3 - A magia para matar pessoas",
+            TextUtils.episodeDisplayTitle("Episódio 3 - A magia para matar pessoas"),
+        )
+        assertEquals("Título sem número", TextUtils.episodeDisplayTitle("Título sem número"))
+        assertEquals("", TextUtils.episodeDisplayTitle("   "))
+    }
+
+    @Test
     fun parsesSeasonFromTitle() {
         assertEquals(2, TextUtils.seasonNumber("Anime Temporada 2"))
         assertEquals(3, TextUtils.seasonNumber("Anime 3rd Season"))
