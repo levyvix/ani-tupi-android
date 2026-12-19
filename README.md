@@ -85,9 +85,20 @@ O WebView interno captura o `access_token` do redirecionamento da página de pin
 
 GPL-3.0, em linha com o projeto ani-tupi original.
 
+## Fluxo de contribuição
+
+Mudanças entram por **pull request** para `main`:
+
+1. Crie uma branch descritiva (ex.: `feat/nome-da-feature`, `fix/nome-do-bug`).
+2. Abra a PR; o workflow **CI** roda `ktlintCheck`, testes unitários e `assembleDebug`.
+3. Espere os checks passarem e faça o merge da PR.
+4. O merge em `main` dispara o workflow **Release APK**, que gera a release assinada seguinte e lista as PRs mescladas desde a versão anterior nas notas.
+
+Os commits seguem o padrão convencional (`feat:`, `fix:`, `chore:`, `docs:`).
+
 ## Releases automáticas
 
-Todo push em `main` (ou execução manual em **Actions → Release APK**) roda lint/testes, compila o APK release assinado e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
+Todo push em `main` — na prática, o merge de uma PR — (ou execução manual em **Actions → Release APK**) roda lint/testes, compila o APK release assinado e publica um GitHub Release com o arquivo `ani-tupi-android-v<versão>-build.<run>.apk` anexado. A versão base fica no arquivo `VERSION` e o número do build é o `run_number` do GitHub Actions.
 
 As notas de cada release são geradas por `scripts/release_notes.py`: listam as **pull requests mescladas** desde a release anterior (título, número, autor e link), os commits diretos que não vieram de PR e o link de comparação entre as duas versões, para o usuário ver exatamente o que mudou antes de atualizar.
 
