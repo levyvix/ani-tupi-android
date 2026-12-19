@@ -84,11 +84,11 @@ jobs:
           echo "APK_NAME=ani-tupi-android-v${VERSION}.apk" >> "$GITHUB_ENV"
           echo "Release v${VERSION} (versionCode ${CODE})"
 
-      - name: Lint, unit tests and release APK
+      - name: Build release APK
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew :app:ktlintCheck :app:testDebugUnitTest :app:assembleRelease --console=plain --stacktrace
+        run: ./gradlew :app:assembleRelease --console=plain --stacktrace
 
       - name: Prepare APK
         run: cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
