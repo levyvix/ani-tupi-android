@@ -15,6 +15,8 @@ data class PlaybackRequest(
     val cover: String? = null,
     val totalEpisodes: Int = 0,
     val offline: Boolean = false,
+    /** Episode candidates per "season-number", ordered by the official source priority. */
+    val episodeCandidates: Map<String, List<Episode>> = emptyMap(),
 )
 
 /** Hand-off between the detail screen and the player screen. */

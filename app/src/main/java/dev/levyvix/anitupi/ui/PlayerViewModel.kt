@@ -81,15 +81,33 @@ class PlayerViewModel(
                         listOf(PlayerSource(episode.url))
                     } else {
                         withContext(Dispatchers.IO) {
-                            val extractionSource = episode.source.ifBlank { request.source }
-                            container.anime.playerSources(extractionSource, episode.url).map { source ->
-                                if (source.mimeType != null || source.url.contains("m3u8")) {
-                                    source
-                                } else {
-                                    val mime = Http.detectMimeType(source.url, source.headers)
-                                    source.copy(mimeType = mime)
+                            val key = "${episode.season}-${episode.number}"
+                            val candidates =
+                                request.episodeCandidates[key]?.takeIf { it.isNotEmpty() }
+                                    ?: listOf(episode)
+                            val collected = mutableListOf<PlayerSource>()
+                            // Same fallback as ani-tupi: try each source that has this episode,
+                            // in the official priority order, until one yields a playable URL.
+                            for (candidate in candidates) {
+                                try {
+                                    val found = container.anime.playerSources(candidate.source, candidate.url)
+                                    if (found.isNotEmpty()) {
+                                        collected.addAll(
+                                            found.map { source ->
+                                                if (source.mimeType != null || source.url.contains("m3u8")) {
+                                                    source
+                                                } else {
+                                                    source.copy(mimeType = Http.detectMimeType(source.url, source.headers))
+                                                }
+                                            },
+                                        )
+                                        break
+                                    }
+                                } catch (_: Exception) {
+                                    // try the next source in priority order
                                 }
                             }
+                            collected
                         }
                     }
                 if (sources.isEmpty()) {

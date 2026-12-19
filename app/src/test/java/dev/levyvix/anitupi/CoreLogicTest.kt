@@ -101,6 +101,28 @@ class CoreLogicTest {
     }
 
     @Test
+    fun pluginCatalogKeepsOfficialAniTupiPriorityOrder() {
+        assertEquals(
+            listOf(
+                "dattebayo",
+                "anitube",
+                "otakulogia",
+                "sushianimes",
+                "animesdigital",
+                "animefire",
+                "animesonlineio",
+                "goyabu",
+                "anroll",
+                "animesonlinecc",
+                "anibunker",
+            ),
+            dev.levyvix.anitupi.data.plugins.PluginCatalog
+                .create()
+                .map { it.name },
+        )
+    }
+
+    @Test
     fun mergesEpisodesFromEverySourceWithoutTruncating() {
         fun eps(
             source: String,
