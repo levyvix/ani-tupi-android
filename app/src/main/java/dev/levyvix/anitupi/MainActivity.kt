@@ -65,6 +65,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.DownloadsViewModel
@@ -202,7 +203,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                         url = entry.animeUrl,
                                         title = entry.animeTitle,
                                         anilistId = entry.anilistId,
-                                        episode = entry.episodeNumber,
+                                        episode = PlaybackProgress.continueEpisodeNumber(entry),
                                     ),
                                 )
                             },

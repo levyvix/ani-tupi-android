@@ -66,6 +66,8 @@ data class HistoryEntry(
     val watchedEpisodes: List<Int> = emptyList(),
     /** Saved playback position in milliseconds per "season-number" episode key. */
     val episodePositionsMs: Map<String, Long> = emptyMap(),
+    /** Saved episode duration in milliseconds per "season-number" episode key. */
+    val episodeDurationsMs: Map<String, Long> = emptyMap(),
 ) {
     val key: String get() = "$source|$animeUrl"
 }

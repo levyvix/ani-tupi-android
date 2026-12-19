@@ -87,13 +87,28 @@ class HistoryRepository(
         animeUrl: String,
         episodeKey: String,
         positionMs: Long,
+        durationMs: Long = 0L,
     ) {
         val existing = find(source, animeUrl) ?: return
         val clamped = positionMs.coerceAtLeast(0L)
-        if (existing.episodePositionsMs[episodeKey] == clamped) return
+        val nextDuration =
+            durationMs.takeIf { it > 0L }
+                ?: existing.episodeDurationsMs[episodeKey]
+                ?: 0L
+        if (existing.episodePositionsMs[episodeKey] == clamped &&
+            (existing.episodeDurationsMs[episodeKey] ?: 0L) == nextDuration
+        ) {
+            return
+        }
         upsert(
             existing.copy(
                 episodePositionsMs = existing.episodePositionsMs + (episodeKey to clamped),
+                episodeDurationsMs =
+                    if (nextDuration > 0L) {
+                        existing.episodeDurationsMs + (episodeKey to nextDuration)
+                    } else {
+                        existing.episodeDurationsMs
+                    },
             ),
         )
     }
@@ -109,6 +124,31 @@ class HistoryRepository(
         if (episode in existing.watchedEpisodes) return false
         upsert(existing.copy(watchedEpisodes = (existing.watchedEpisodes + episode).distinct().sorted()))
         return true
+    }
+
+    @Synchronized
+    fun updateTitle(
+        anilistId: Int?,
+        source: String?,
+        animeUrl: String?,
+        title: String,
+    ) {
+        val normalizedTitle = title.trim()
+        if (normalizedTitle.isEmpty()) return
+        var changed = false
+        val next =
+            state.value.map { entry ->
+                val matches =
+                    (anilistId != null && entry.anilistId == anilistId) ||
+                        (source != null && animeUrl != null && entry.source == source && entry.animeUrl == animeUrl)
+                if (matches && entry.animeTitle != normalizedTitle) {
+                    changed = true
+                    entry.copy(animeTitle = normalizedTitle)
+                } else {
+                    entry
+                }
+            }
+        if (changed) save(next)
     }
 
     @Synchronized

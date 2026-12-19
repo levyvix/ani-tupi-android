@@ -249,7 +249,14 @@ fun PlayerScreen(
         val activeEpisode = state.episode
         onDispose {
             player?.let { current ->
-                viewModel.savePlaybackPosition(activeRequest, activeEpisode, current.currentPosition)
+                val currentDuration =
+                    current.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                viewModel.savePlaybackPosition(
+                    activeRequest,
+                    activeEpisode,
+                    current.currentPosition,
+                    currentDuration,
+                )
                 current.release()
             }
         }
@@ -261,7 +268,9 @@ fun PlayerScreen(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                     player?.let { current ->
-                        viewModel.saveCurrentPlaybackPosition(current.currentPosition)
+                        val currentDuration =
+                            current.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                        viewModel.saveCurrentPlaybackPosition(current.currentPosition, currentDuration)
                     }
                 }
             }
@@ -428,7 +437,11 @@ fun PlayerScreen(
                     IconButton(
                         onClick = {
                             bumpControls()
-                            player?.let { viewModel.saveCurrentPlaybackPosition(it.currentPosition) }
+                            player?.let {
+                                val currentDuration =
+                                    it.duration.takeIf { duration -> duration != C.TIME_UNSET && duration > 0 } ?: durationMs
+                                viewModel.saveCurrentPlaybackPosition(it.currentPosition, currentDuration)
+                            }
                             onBack()
                         },
                     ) {
@@ -678,7 +691,7 @@ fun PlayerScreen(
                                     val current = player
                                     if (current != null) {
                                         if (current.isPlaying) {
-                                            viewModel.saveCurrentPlaybackPosition(current.currentPosition)
+                                            viewModel.saveCurrentPlaybackPosition(current.currentPosition, durationMs)
                                             current.pause()
                                         } else {
                                             current.play()

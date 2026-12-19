@@ -11,6 +11,7 @@ import dev.levyvix.anitupi.data.anilist.AlTitle
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.model.AnimeMetadata
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.model.SearchRanking
 import dev.levyvix.anitupi.data.model.TextUtils
@@ -91,6 +92,29 @@ class CoreLogicTest {
         assertTrue(SearchRanking.rank("Frieren", "Frieren") > SearchRanking.rank("Frieren", "Frieren of the Funeral"))
         assertTrue(SearchRanking.rank("Frieren", "Frieren of the Funeral") > SearchRanking.rank("Frieren", "Sousou no Frieren"))
         assertTrue(SearchRanking.rank("Frieren", "Sousou no Frieren") > SearchRanking.rank("Frieren", "Naruto"))
+    }
+
+    @Test
+    fun displaysEnglishTitleAndKeepsRomajiForSearch() {
+        val title =
+            AlTitle(
+                romaji = "Kusuriya no Hitorigoto 3rd Season",
+                english = "The Apothecary Diaries Season 3",
+                native = "薬屋のひとりごと 第3期",
+                userPreferred = "Kusuriya no Hitorigoto 3rd Season",
+            )
+        val media = AlMedia(id = 195516, title = title)
+        assertEquals("The Apothecary Diaries Season 3", media.displayTitle)
+        assertEquals("Kusuriya no Hitorigoto 3rd Season", media.searchTitle)
+        assertTrue(media.searchTitles.contains("The Apothecary Diaries Season 3"))
+        assertEquals("Kusuriya no Hitorigoto", AlMedia(id = 1, title = AlTitle(romaji = "Kusuriya no Hitorigoto")).displayTitle)
+
+        val context = DetailViewModel.buildSourceContext(media, media.displayTitle)
+        assertEquals(3, context.desiredSeason)
+        assertEquals(
+            2,
+            DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context),
+        )
     }
 
     @Test
@@ -517,6 +541,37 @@ class CoreLogicTest {
         assertEquals(0L, PlaybackProgress.resumePositionMs(97_000L, 100_000L))
         assertEquals(0L, PlaybackProgress.resumePositionMs(100_000L, 100_000L))
         assertEquals("2-5", PlaybackProgress.episodeKey(2, 5))
+    }
+
+    @Test
+    fun suggestsNextEpisodeAfterWatchedOne() {
+        assertEquals(4, PlaybackProgress.continueEpisodeNumber(4, listOf(1, 2, 3)))
+        assertEquals(5, PlaybackProgress.continueEpisodeNumber(4, listOf(4)))
+        assertEquals(5, PlaybackProgress.continueEpisodeNumber(4, listOf(1, 2, 3, 4)))
+        assertEquals(8, PlaybackProgress.continueEpisodeNumber(4, listOf(4, 7)))
+        assertEquals(4, PlaybackProgress.continueEpisodeNumber(4, emptyList()))
+        assertEquals(1, PlaybackProgress.continueEpisodeNumber(0, emptyList()))
+
+        val entry =
+            HistoryEntry(
+                animeTitle = "Teste",
+                animeUrl = "https://example.com/a",
+                source = "teste",
+                episodeNumber = 4,
+                totalEpisodes = 11,
+                watchedEpisodes = listOf(4),
+                episodePositionsMs = mapOf("3-4" to 60_000L, "3-5" to 30_000L),
+                episodeDurationsMs = mapOf("3-4" to 120_000L, "3-5" to 120_000L),
+            )
+        assertEquals(5, PlaybackProgress.continueEpisodeNumber(entry))
+        assertFalse(PlaybackProgress.isCompleted(entry))
+        assertTrue(PlaybackProgress.isCompleted(entry.copy(watchedEpisodes = (1..11).toList())))
+        assertEquals(0.5f, PlaybackProgress.episodeProgress(entry, 4), 0.0001f)
+        assertEquals(0.25f, PlaybackProgress.episodeProgress(entry, 5), 0.0001f)
+        assertEquals(0f, PlaybackProgress.episodeProgress(entry, 6), 0.0001f)
+        assertEquals(0f, PlaybackProgress.episodeProgress(entry.copy(episodeDurationsMs = emptyMap()), 4), 0.0001f)
+        val pastEnd = entry.copy(episodePositionsMs = mapOf("3-4" to 150_000L))
+        assertEquals(1f, PlaybackProgress.episodeProgress(pastEnd, 4), 0.0001f)
     }
 
     @Test
