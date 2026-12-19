@@ -14,6 +14,7 @@ import dev.levyvix.anitupi.data.plugins.PluginKit
 import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
 import dev.levyvix.anitupi.ui.DetailViewModel
+import dev.levyvix.anitupi.ui.HomeViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,6 +99,45 @@ class CoreLogicTest {
                 "test",
             )
         assertEquals(listOf(2), episodes.map { it.number })
+    }
+
+    @Test
+    fun listsAiringAnimesWhereUserIsBehind() {
+        fun entry(
+            id: Int,
+            status: String,
+            progress: Int,
+            mediaStatus: String,
+            nextEp: Int?,
+        ) = dev.levyvix.anitupi.data.anilist.AlListEntry(
+            id = id,
+            status = status,
+            progress = progress,
+            media =
+                AlMedia(
+                    id = id,
+                    title =
+                        dev.levyvix.anitupi.data.anilist
+                            .AlTitle(romaji = "Anime $id"),
+                    status = mediaStatus,
+                    nextAiringEpisode = nextEp?.let { AlAiring(episode = it) },
+                ),
+        )
+        val entries =
+            listOf(
+                entry(1, "CURRENT", progress = 25, mediaStatus = "RELEASING", nextEp = 26), // caught up
+                entry(2, "CURRENT", progress = 22, mediaStatus = "RELEASING", nextEp = 26), // 3 behind (aired 25)
+                entry(3, "CURRENT", progress = 10, mediaStatus = "RELEASING", nextEp = 15), // 4 behind (aired 14)
+                entry(4, "CURRENT", progress = 0, mediaStatus = "FINISHED", nextEp = null), // not airing
+                entry(5, "PLANNING", progress = 0, mediaStatus = "RELEASING", nextEp = 5), // not watching
+                entry(6, "CURRENT", progress = 11, mediaStatus = "RELEASING", nextEp = 12), // caught up
+            ).map { it.copy(media = it.media?.copy(episodes = if (it.status == "CURRENT" && it.media?.status == "FINISHED") 12 else null)) }
+        val behind = HomeViewModel.behindAnimes(entries)
+        assertEquals(listOf(3, 2), behind.map { it.entry.media?.id })
+        assertEquals(listOf(4, 3), behind.map { it.behind })
+        assertEquals(25, behind[1].aired)
+        assertEquals(22, behind[1].watched)
+        assertEquals(emptyList<HomeViewModel.BehindAnime>(), HomeViewModel.behindAnimes(emptyList()))
     }
 
     @Test

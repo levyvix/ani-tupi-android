@@ -49,10 +49,46 @@ class HomeViewModel(
     val history: StateFlow<List<HistoryEntry>> = container.history.state
     val token: StateFlow<AniListToken?> = container.auth.state
     val updateState: StateFlow<dev.levyvix.anitupi.data.update.UpdateState> = container.updates.state
+    val lists: StateFlow<Map<AlStatus, List<AlListEntry>>> = container.anilistRepo.lists
+    val listsLoading: StateFlow<Boolean> = container.anilistRepo.loading
+
+    data class BehindAnime(
+        val entry: AlListEntry,
+        val aired: Int,
+        val watched: Int,
+    ) {
+        val behind: Int get() = (aired - watched).coerceAtLeast(0)
+    }
 
     init {
         container.updates.silentCheckIfDue()
         refresh()
+    }
+
+    companion object {
+        /**
+         * "Novos episódios" do ani-tupi: animes em lançamento na lista Assistindo
+         * do AniList com episódios já exibidos que o usuário ainda não assistiu,
+         * ordenados do mais atrasado para o menos atrasado.
+         */
+        fun behindAnimes(entries: List<AlListEntry>): List<BehindAnime> =
+            entries
+                .filter { it.status == AlStatus.CURRENT.raw && it.media?.status == "RELEASING" }
+                .mapNotNull { entry ->
+                    val media = entry.media ?: return@mapNotNull null
+                    val aired =
+                        dev.levyvix.anitupi.airing.AiringWorker
+                            .airedEpisodes(media)
+                    val watched = entry.progress ?: 0
+                    if (aired > watched) BehindAnime(entry, aired, watched) else null
+                }.sortedWith(
+                    compareByDescending<BehindAnime> { it.behind }
+                        .thenBy {
+                            it.entry.media
+                                ?.displayTitle
+                                .orEmpty()
+                        },
+                )
     }
 
     fun refresh() {

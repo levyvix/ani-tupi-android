@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +67,12 @@ fun HomeScreen(
     val history by viewModel.history.collectAsState()
     val token by viewModel.token.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val lists by viewModel.lists.collectAsState()
     val colors = LocalAniColors.current
+    val behindAnimes =
+        remember(lists) {
+            HomeViewModel.behindAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -173,6 +179,31 @@ fun HomeScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(history.take(12), key = { it.key }) { entry ->
                         ContinueCard(entry = entry, onClick = { onContinueWatching(entry) })
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+
+        if (token != null && behindAnimes.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Novos episódios",
+                    actionLabel = "Minha lista",
+                    onAction = onOpenProfile,
+                )
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(behindAnimes.take(12), key = { "behind-${it.entry.id}" }) { item ->
+                        BehindCard(
+                            item = item,
+                            onClick = {
+                                item.entry.media
+                                    ?.id
+                                    ?.let(onOpenAnime)
+                            },
+                        )
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -305,6 +336,50 @@ private fun AlMedia.nextEpisodeLabel(): String {
         days > 0 -> "próximo EP em ${days}d ${hours}h"
         hours > 0 -> "próximo EP em ${hours}h"
         else -> "próximo EP em breve"
+    }
+}
+
+@Composable
+private fun BehindCard(
+    item: HomeViewModel.BehindAnime,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val media = item.entry.media ?: return
+    HairlineCard(
+        modifier = Modifier.width(278.dp),
+        onClick = onClick,
+        contentPadding = 10.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoverImage(
+                url = media.cover,
+                modifier = Modifier.width(60.dp).height(84.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    media.displayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Você viu EP ${item.watched} · já saiu EP ${item.aired}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textWeak,
+                )
+                Spacer(Modifier.height(7.dp))
+                Pill(
+                    text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
+                    color = colors.onAccent,
+                    background = colors.accent,
+                    border = null,
+                )
+            }
+        }
     }
 }
 
