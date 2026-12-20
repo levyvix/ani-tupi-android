@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/levyvix/ani-tupi-android/compare/v0.11.0...v0.12.0) (2026-12-20)
+
+
+### Features
+
+* adiciona toggle de dublado e legendado nos episódios ([#49](https://github.com/levyvix/ani-tupi-android/issues/49)) ([e8e4439](https://github.com/levyvix/ani-tupi-android/commit/e8e44390a29041cb1144f2ea824e3419848d058e))
+
 ## [0.11.0](https://github.com/levyvix/ani-tupi-android/compare/v0.10.0...v0.11.0) (2026-12-20)
 
 
