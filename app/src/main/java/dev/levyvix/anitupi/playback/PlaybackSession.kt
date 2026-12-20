@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.playback
 
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.RelatedAnime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,8 @@ data class PlaybackRequest(
     val offline: Boolean = false,
     /** Episode candidates per "season-number", ordered by the official source priority. */
     val episodeCandidates: Map<String, List<Episode>> = emptyMap(),
+    /** Anime sequels offered when the last available episode finishes. */
+    val sequels: List<RelatedAnime> = emptyList(),
 )
 
 /** Hand-off between the detail screen and the player screen. */

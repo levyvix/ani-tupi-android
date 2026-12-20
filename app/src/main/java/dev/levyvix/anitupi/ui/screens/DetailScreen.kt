@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
@@ -67,6 +68,7 @@ import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.components.EmptyState
 import dev.levyvix.anitupi.ui.components.HairlineCard
@@ -84,6 +86,7 @@ fun DetailScreen(
     pluginNames: Map<String, String>,
     onBack: () -> Unit,
     onPlay: () -> Unit,
+    onOpenAnime: (Int) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
     val history by viewModel.history.collectAsState()
@@ -107,6 +110,15 @@ fun DetailScreen(
     val resumeEpisode =
         remember(state.episodes, maxWatched) {
             if (maxWatched > 0) state.episodes.firstOrNull { it.number > maxWatched } else null
+        }
+    val relatedAnimes =
+        remember(state.media) { DetailViewModel.relatedAnimes(state.media) }
+    val description =
+        remember(state.media?.description) {
+            state.media
+                ?.description
+                ?.let { Jsoup.parse(it).text() }
+                .orEmpty()
         }
 
     LaunchedEffect(state.episodes, state.pendingAutoPlay) {
@@ -216,6 +228,18 @@ fun DetailScreen(
                             }
                         }
                         Spacer(Modifier.height(18.dp))
+                    }
+                }
+
+                if (relatedAnimes.isNotEmpty()) {
+                    item {
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            RelatedAnimeSection(
+                                related = relatedAnimes,
+                                onOpenAnime = onOpenAnime,
+                            )
+                            Spacer(Modifier.height(18.dp))
+                        }
                     }
                 }
 
@@ -337,64 +361,16 @@ fun DetailScreen(
                     }
                 }
 
-                val media = state.media
-                if (media != null) {
+                if (description.isNotBlank()) {
                     item {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            val description =
-                                remember(media.description) {
-                                    media.description?.let { Jsoup.parse(it).text() }.orEmpty()
-                                }
-                            if (description.isNotBlank()) {
-                                Text("Sobre", style = MaterialTheme.typography.titleLarge, color = colors.text)
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textWeak,
-                                )
-                                Spacer(Modifier.height(18.dp))
-                            }
-                            val relations =
-                                media.relations
-                                    ?.edges
-                                    .orEmpty()
-                                    .filter {
-                                        it.node != null &&
-                                            it.relationType in listOf("SEQUEL", "PREQUEL", "SIDE_STORY", "ALTERNATIVE", "SPIN_OFF")
-                                    }
-                            if (relations.isNotEmpty()) {
-                                Text("Relacionados", style = MaterialTheme.typography.titleLarge, color = colors.text)
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    relations.take(8).forEach { edge ->
-                                        val node = edge.node ?: return@forEach
-                                        val label =
-                                            when (edge.relationType) {
-                                                "SEQUEL" -> "Sequência"
-                                                "PREQUEL" -> "Prequela"
-                                                "SIDE_STORY" -> "História paralela"
-                                                "SPIN_OFF" -> "Spin-off"
-                                                else -> "Alternativo"
-                                            }
-                                        Box(
-                                            Modifier
-                                                .background(colors.surface, RoundedCornerShape(Dimens.smallRadius))
-                                                .border(1.dp, colors.border, RoundedCornerShape(Dimens.smallRadius))
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                                        ) {
-                                            Text(
-                                                "$label · ${node.title?.romaji ?: node.title?.english.orEmpty()}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = colors.textWeak,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            Text("Sobre", style = MaterialTheme.typography.titleLarge, color = colors.text)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textWeak,
+                            )
                         }
                     }
                 }
@@ -530,7 +506,7 @@ private fun HeroHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             val alt =
-                media?.title?.native?.takeIf { it.isNotBlank() && it != mainTitle }
+                media?.title?.romaji?.takeIf { it.isNotBlank() && it != mainTitle }
             if (alt != null) {
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -569,6 +545,98 @@ private fun HeroHeader(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RelatedAnimeSection(
+    related: List<RelatedAnime>,
+    onOpenAnime: (Int) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val seasons = related.filter { it.isSeason }
+    val others = related.filterNot { it.isSeason }
+    if (seasons.isNotEmpty()) {
+        Text("Temporadas", style = MaterialTheme.typography.titleLarge, color = colors.text)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            seasons.forEach { anime ->
+                RelatedAnimeCard(
+                    anime = anime,
+                    highlighted = true,
+                    onClick = { onOpenAnime(anime.id) },
+                )
+            }
+        }
+        if (others.isNotEmpty()) Spacer(Modifier.height(14.dp))
+    }
+    if (others.isNotEmpty()) {
+        Text("Relacionados", style = MaterialTheme.typography.titleLarge, color = colors.text)
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            others.forEach { anime ->
+                RelatedAnimeCard(
+                    anime = anime,
+                    highlighted = false,
+                    onClick = { onOpenAnime(anime.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelatedAnimeCard(
+    anime: RelatedAnime,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val shape = RoundedCornerShape(Dimens.smallRadius)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, if (highlighted) colors.accent.copy(alpha = 0.55f) else colors.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    anime.relationLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (highlighted) colors.accent else colors.textTertiary,
+                )
+                if (!anime.isReleased) {
+                    Text("· em breve", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                } else if (anime.isSeason) {
+                    anime.episodes?.takeIf { it > 0 }?.let { eps ->
+                        Text("· $eps eps", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                anime.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = "Abrir ${anime.title}",
+            tint = if (highlighted) colors.accent else colors.textWeak,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

@@ -43,6 +43,36 @@ data class Episode(
     val season: Int = 1,
 )
 
+/** A related anime (next/previous season, sequel, spin-off…) linked from details and the player. */
+data class RelatedAnime(
+    val id: Int,
+    val title: String,
+    val relationType: String,
+    val format: String? = null,
+    val status: String? = null,
+    val episodes: Int? = null,
+) {
+    val isSeries: Boolean get() = format == "TV" || format == "TV_SHORT" || format == "ONA"
+
+    /** Only TV/ONA sequels and prequels are seasons; sequel movies stay under related. */
+    val isSeason: Boolean
+        get() = isSeries && (relationType == "SEQUEL" || relationType == "PREQUEL")
+
+    val isReleased: Boolean get() = status != "NOT_YET_RELEASED"
+
+    /** Short label for the link; season relations read naturally as next/previous season. */
+    val relationLabel: String
+        get() =
+            when (relationType) {
+                "SEQUEL" -> if (isSeries) "Próxima temporada" else "Sequência"
+                "PREQUEL" -> if (isSeries) "Temporada anterior" else "Prequela"
+                "SIDE_STORY" -> "História paralela"
+                "SPIN_OFF" -> "Spin-off"
+                "ALTERNATIVE" -> "Alternativo"
+                else -> "Relacionado"
+            }
+}
+
 @Serializable
 data class PlayerSource(
     val url: String,
