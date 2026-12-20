@@ -270,6 +270,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                                     title = meta.episodeTitle.ifBlank { "Episódio ${meta.episodeNumber}" },
                                                     url = row.uri,
                                                     source = meta.source,
+                                                    audio = meta.audio,
                                                 ),
                                             ),
                                         startIndex = 0,

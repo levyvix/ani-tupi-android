@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.net.Http
@@ -417,17 +418,23 @@ class DownloadsRepository(
     ) {
     fun add(entry: DownloadedEpisode) {
         val next =
-            state.value.filterNot {
-                it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
-            } + entry
-        save(next.sortedWith(compareBy({ it.animeTitle }, { it.episodeNumber })))
+            state.value.filterNot { sameEpisodeAudio(it, entry) } + entry
+        save(
+            next.sortedWith(
+                compareBy({ it.animeTitle }, { it.episodeNumber }, { AudioTrack.normalize(it.audio).orEmpty() }),
+            ),
+        )
     }
 
     fun remove(entry: DownloadedEpisode) {
-        save(
-            state.value.filterNot {
-                it.animeTitle == entry.animeTitle && it.episodeNumber == entry.episodeNumber
-            },
-        )
+        save(state.value.filterNot { sameEpisodeAudio(it, entry) })
     }
+
+    private fun sameEpisodeAudio(
+        a: DownloadedEpisode,
+        b: DownloadedEpisode,
+    ): Boolean =
+        a.animeTitle == b.animeTitle &&
+            a.episodeNumber == b.episodeNumber &&
+            AudioTrack.normalize(a.audio) == AudioTrack.normalize(b.audio)
 }

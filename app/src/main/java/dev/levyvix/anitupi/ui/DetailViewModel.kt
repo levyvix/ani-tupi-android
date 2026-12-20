@@ -594,6 +594,7 @@ class DetailViewModel(
                     anilistId = s.media?.id,
                     cover = s.media?.cover,
                     totalEpisodes = s.media?.totalEpisodes ?: s.episodes.size,
+                    audio = episode.audio,
                 )
             val current = _state.value
             val newDownloading = current.downloading - episode.number
