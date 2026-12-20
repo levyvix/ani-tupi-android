@@ -112,6 +112,7 @@ data class AppSettings(
     val airingAutoDownload: Boolean = false,
     val autoNext: Boolean = true,
     val defaultPlaybackSpeed: Float = 1f,
+    val introSkipSeconds: Int = IntroSkip.DEFAULT_SECONDS,
     val playerOrientation: String = "landscape",
     val keepScreenOn: Boolean = true,
     val incognito: Boolean = false,

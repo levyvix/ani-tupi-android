@@ -90,6 +90,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
@@ -100,8 +101,6 @@ import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 import kotlinx.coroutines.delay
-
-private const val SKIP_INTRO_MS = 80_000L
 
 private tailrec fun Context.playerActivity(): Activity? =
     when (this) {
@@ -119,6 +118,7 @@ fun PlayerScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val skipIntroSeconds = IntroSkip.sanitize(settings.introSkipSeconds)
     val colors = LocalAniColors.current
     val context = LocalContext.current
     val view = LocalView.current
@@ -644,7 +644,7 @@ fun PlayerScreen(
                                 .background(Color(0xCC1E1E1E))
                                 .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(Dimens.smallRadius))
                                 .clickable {
-                                    val target = player.currentPosition + SKIP_INTRO_MS
+                                    val target = player.currentPosition + skipIntroSeconds * 1000L
                                     val clamped =
                                         if (durationMs > 0) {
                                             target.coerceAtMost(durationMs)
@@ -653,7 +653,7 @@ fun PlayerScreen(
                                         }
                                     player.seekTo(clamped)
                                     positionMs = clamped
-                                    viewModel.showNotice("Intro pulada (+80s)")
+                                    viewModel.showNotice("Intro pulada (+${skipIntroSeconds}s)")
                                     bumpControls()
                                 }.padding(horizontal = 11.dp, vertical = 7.dp),
                         ) {
@@ -666,7 +666,7 @@ fun PlayerScreen(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    "Pular intro +80s",
+                                    "Pular intro +${skipIntroSeconds}s",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
                                 )

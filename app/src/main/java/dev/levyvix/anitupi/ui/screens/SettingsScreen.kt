@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.update.UpdateState
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
@@ -198,6 +199,46 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             ) {
                                 Text(
                                     formatSpeedOption(speed),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) colors.onAccent else colors.textWeak,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DividerLine()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Pulo de abertura",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                    )
+                    Text(
+                        "Quanto o botão Pular intro avança no episódio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textWeak,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        IntroSkip.OPTIONS.forEach { seconds ->
+                            val active = settings.introSkipSeconds == seconds
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(if (active) colors.accent else colors.surfaceRaised)
+                                    .border(
+                                        1.dp,
+                                        if (active) colors.accent else colors.border,
+                                        RoundedCornerShape(Dimens.smallRadius),
+                                    ).clickable { viewModel.setIntroSkipSeconds(seconds) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${seconds}s",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (active) colors.onAccent else colors.textWeak,
                                 )
