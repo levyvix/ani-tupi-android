@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import dev.levyvix.anitupi.R
+import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +135,59 @@ object Downloads {
     fun cache(context: Context): SimpleCache {
         if (simpleCache == null) init(context)
         return simpleCache!!
+    }
+
+    /** Finds a completed download matching the anime/episode so playback can use the cached media. */
+    fun findCompletedEpisode(
+        context: Context,
+        source: String,
+        animeTitle: String,
+        animeUrl: String,
+        anilistId: Int?,
+        episodeNumber: Int,
+    ): OfflineMedia? {
+        val matches = mutableListOf<Pair<Download, DownloadMeta>>()
+        runCatching {
+            manager(context).downloadIndex.getDownloads().use { cursor ->
+                while (cursor.moveToNext()) {
+                    val download = cursor.download
+                    if (download.state != Download.STATE_COMPLETED) continue
+                    val meta =
+                        runCatching {
+                            Http.json.decodeFromString(
+                                DownloadMeta.serializer(),
+                                String(download.request.data),
+                            )
+                        }.getOrNull() ?: continue
+                    if (meta.episodeNumber != episodeNumber) continue
+                    if (!matchesDownloadedAnime(meta, animeTitle, animeUrl, anilistId)) continue
+                    matches.add(download to meta)
+                }
+            }
+        }
+        val (download, meta) =
+            matches.firstOrNull { it.second.source == source }
+                ?: matches.firstOrNull()
+                ?: return null
+        return OfflineMedia(
+            url = download.request.uri.toString(),
+            headers = meta.headers,
+            mimeType = download.request.mimeType,
+        )
+    }
+
+    private fun matchesDownloadedAnime(
+        meta: DownloadMeta,
+        animeTitle: String,
+        animeUrl: String,
+        anilistId: Int?,
+    ): Boolean {
+        if (anilistId != null && meta.anilistId != null) return anilistId == meta.anilistId
+        if (animeUrl.isNotBlank() && meta.animeUrl.isNotBlank()) return animeUrl == meta.animeUrl
+        if (animeTitle.isNotBlank() && meta.animeTitle.isNotBlank()) {
+            return TextUtils.normalizeQuery(meta.animeTitle) == TextUtils.normalizeQuery(animeTitle)
+        }
+        return false
     }
 
     /** Cache-backed data source; both playback and downloads share the same cache keys (URL). */
