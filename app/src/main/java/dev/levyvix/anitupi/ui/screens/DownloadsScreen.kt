@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState
@@ -596,6 +597,7 @@ private fun ActiveGroupRow(
     val percent = (fraction * 100).toInt()
     val stateLabel = downloadStateLabel(row.state, percent)
     val episodeTitle = row.meta?.episodeTitle?.takeIf { it.isNotBlank() } ?: "Episódio ${row.meta?.episodeNumber ?: "?"}"
+    val audioLabel = AudioTrack.label(row.meta?.audio)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -618,7 +620,9 @@ private fun ActiveGroupRow(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "$stateLabel" + if (row.meta?.source != null) " · ${row.meta.source}" else "",
+                    "$stateLabel" +
+                        (row.meta?.source?.let { " · $it" } ?: "") +
+                        (audioLabel?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (row.state == Download.STATE_FAILED) colors.danger else colors.textWeak,
                 )
@@ -653,6 +657,7 @@ private fun CompletedGroupRow(
 ) {
     val colors = LocalAniColors.current
     val episodeTitle = row.meta?.episodeTitle?.takeIf { it.isNotBlank() } ?: "Episódio ${row.meta?.episodeNumber ?: "?"}"
+    val audioLabel = AudioTrack.label(row.meta?.audio)
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -669,7 +674,7 @@ private fun CompletedGroupRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                row.meta?.source ?: "offline",
+                (row.meta?.source ?: "offline") + (audioLabel?.let { " · $it" } ?: ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textWeak,
             )

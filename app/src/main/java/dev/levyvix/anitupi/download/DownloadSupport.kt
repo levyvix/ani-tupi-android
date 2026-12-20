@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.offline.ProgressiveDownloader
 import dev.levyvix.anitupi.AppContainer
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.net.Http
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ data class DownloadMeta(
     val cover: String? = null,
     val totalEpisodes: Int = 0,
     val headers: Map<String, String> = emptyMap(),
+    val audio: String? = null,
 )
 
 /** Cached media for a completed download, ready to be played through the shared cache. */
@@ -89,7 +91,12 @@ object DownloadActions {
         animeTitle: String,
         episodeNumber: Int,
         source: String,
-    ): String = "ep-$source-${animeTitle.hashCode()}-$episodeNumber"
+        audio: String? = null,
+    ): String {
+        val base = "ep-$source-${animeTitle.hashCode()}-$episodeNumber"
+        val suffix = AudioTrack.normalize(audio)?.let { "-$it" } ?: ""
+        return base + suffix
+    }
 
     /** Resolves the episode's player source and enqueues it in Media3's download service. */
     suspend fun enqueueEpisode(
@@ -106,6 +113,7 @@ object DownloadActions {
         totalEpisodes: Int = 0,
         preferredPlayerUrl: String? = null,
         preferredHeaders: Map<String, String> = emptyMap(),
+        audio: String? = null,
     ): Result<String> =
         withContext(Dispatchers.IO) {
             try {
@@ -133,8 +141,9 @@ object DownloadActions {
                         cover = cover,
                         totalEpisodes = totalEpisodes,
                         headers = chosenHeaders,
+                        audio = AudioTrack.normalize(audio),
                     )
-                val id = downloadId(animeTitle, episodeNumber, source)
+                val id = downloadId(animeTitle, episodeNumber, source, audio)
                 val builder =
                     DownloadRequest
                         .Builder(id, Uri.parse(chosenUrl))
@@ -175,4 +184,5 @@ fun DownloadMeta.toDownloadedEpisode(): DownloadedEpisode =
         cover = cover,
         filePath = "",
         createdAt = System.currentTimeMillis(),
+        audio = AudioTrack.normalize(audio),
     )

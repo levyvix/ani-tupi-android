@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import dev.levyvix.anitupi.R
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
 import kotlinx.coroutines.CoroutineScope
@@ -157,7 +158,7 @@ object Downloads {
         manager(context.applicationContext).setRequirements(requirement)
     }
 
-    /** Finds a completed download matching the anime/episode so playback can use the cached media. */
+    /** Finds a completed download matching the anime/episode/audio so playback can use the cached media. */
     fun findCompletedEpisode(
         context: Context,
         source: String,
@@ -165,6 +166,7 @@ object Downloads {
         animeUrl: String,
         anilistId: Int?,
         episodeNumber: Int,
+        audio: String? = null,
     ): OfflineMedia? {
         val matches = mutableListOf<Pair<Download, DownloadMeta>>()
         runCatching {
@@ -181,6 +183,7 @@ object Downloads {
                         }.getOrNull() ?: continue
                     if (meta.episodeNumber != episodeNumber) continue
                     if (!matchesDownloadedAnime(meta, animeTitle, animeUrl, anilistId)) continue
+                    if (!matchesAudio(meta, audio, download.request.uri.toString())) continue
                     matches.add(download to meta)
                 }
             }
@@ -208,6 +211,31 @@ object Downloads {
             return TextUtils.normalizeQuery(meta.animeTitle) == TextUtils.normalizeQuery(animeTitle)
         }
         return false
+    }
+
+    /**
+     * Effective audio of a downloaded episode. New downloads store it in metadata; legacy
+     * downloads infer what they can from source/title/URL and default to legendado so a
+     * dubbed playback never reuses a subtitled file.
+     */
+    fun effectiveAudio(
+        meta: DownloadMeta,
+        uri: String? = null,
+    ): String =
+        AudioTrack.normalize(meta.audio)
+            ?: AudioTrack.detect(meta.animeUrl)
+            ?: AudioTrack.detect(meta.animeTitle)
+            ?: AudioTrack.detect(meta.episodeTitle)
+            ?: AudioTrack.detect(uri)
+            ?: AudioTrack.LEGENDADO
+
+    internal fun matchesAudio(
+        meta: DownloadMeta,
+        requestedAudio: String?,
+        uri: String? = null,
+    ): Boolean {
+        val wanted = AudioTrack.normalize(requestedAudio) ?: return true
+        return effectiveAudio(meta, uri) == wanted
     }
 
     /** Cache-backed data source; both playback and downloads share the same cache keys (URL). */

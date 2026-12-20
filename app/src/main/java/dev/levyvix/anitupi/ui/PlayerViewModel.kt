@@ -116,6 +116,7 @@ class PlayerViewModel(
                                     animeUrl = request.animeUrl,
                                     anilistId = request.anilistId,
                                     episodeNumber = episode.number,
+                                    audio = episode.audio,
                                 )
                             if (offline != null) {
                                 return@withContext listOf(

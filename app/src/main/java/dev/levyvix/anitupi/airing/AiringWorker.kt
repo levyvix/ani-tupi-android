@@ -94,6 +94,7 @@ class AiringWorker(
                                 anilistId = media.id,
                                 cover = media.cover,
                                 totalEpisodes = media.totalEpisodes,
+                                audio = episode.audio ?: wantedAudio,
                             )
                         if (result.isSuccess) {
                             queued++

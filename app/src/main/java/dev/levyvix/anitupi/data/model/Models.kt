@@ -143,6 +143,7 @@ data class DownloadedEpisode(
     val cover: String? = null,
     val filePath: String,
     val createdAt: Long = 0,
+    val audio: String? = null,
 )
 
 @Serializable
