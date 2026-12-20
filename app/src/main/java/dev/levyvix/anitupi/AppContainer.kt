@@ -2,6 +2,7 @@ package dev.levyvix.anitupi
 
 import android.content.Context
 import dev.levyvix.anitupi.data.anilist.AniListClient
+import dev.levyvix.anitupi.data.manga.MangaClient
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.plugins.AnimeRepository
 import dev.levyvix.anitupi.data.plugins.PluginRegistry
@@ -10,6 +11,7 @@ import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.repo.AuthRepository
 import dev.levyvix.anitupi.data.repo.DownloadsRepository
 import dev.levyvix.anitupi.data.repo.HistoryRepository
+import dev.levyvix.anitupi.data.repo.MangaRepository
 import dev.levyvix.anitupi.data.repo.SettingsRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
 import dev.levyvix.anitupi.download.DownloadMeta
@@ -24,6 +26,8 @@ class AppContainer(
     private val prefs = appContext.getSharedPreferences("ani_tupi", Context.MODE_PRIVATE)
     val settings = SettingsRepository(prefs)
     val history = HistoryRepository(prefs)
+    val manga = MangaClient()
+    val mangaHistory = MangaRepository(prefs)
     val airing = AiringRepository(prefs)
     val auth = AuthRepository(appContext, prefs)
     val downloads = DownloadsRepository(prefs)

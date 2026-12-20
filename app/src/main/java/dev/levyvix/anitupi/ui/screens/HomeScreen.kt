@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -61,6 +62,7 @@ fun HomeScreen(
     onOpenAnime: (Int) -> Unit,
     onContinueWatching: (HistoryEntry) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenManga: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -153,6 +155,34 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Pill("11 fontes")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            HairlineCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenManga,
+                contentPadding = 14.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.MenuBook,
+                        null,
+                        tint = colors.textWeak,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Mangás",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.text,
+                        )
+                        Text(
+                            "Leia capítulos online pelo MangaDex",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textTertiary,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(22.dp))
