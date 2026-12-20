@@ -22,6 +22,7 @@ import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.plugins.ScraperPlugin
 import dev.levyvix.anitupi.download.DownloadMeta
 import dev.levyvix.anitupi.download.Downloads
+import dev.levyvix.anitupi.playback.PlaybackProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -471,7 +472,7 @@ class DownloadsViewModel(
 
     fun clearCompleted() {
         viewModelScope.launch {
-            val ids = _rows.value.filter { it.state == Download.STATE_COMPLETED }.map { it.id }
+            val ids = watchedCompletedIds(_rows.value, container.history.state.value)
             ids.forEach { Downloads.remove(getApplication(), it) }
         }
     }
@@ -533,6 +534,21 @@ class DownloadsViewModel(
 
     companion object {
         private const val UNKNOWN_GROUP_KEY = "\u0000outros"
+
+        /** Completed downloads whose episode was already watched (at least 70%) in local history. */
+        fun watchedCompletedIds(
+            rows: List<Row>,
+            history: List<HistoryEntry>,
+        ): List<String> =
+            rows
+                .filter { row ->
+                    val meta = row.meta ?: return@filter false
+                    row.state == Download.STATE_COMPLETED &&
+                        history.any { entry ->
+                            Downloads.matchesDownloadedAnime(meta, entry.animeTitle, entry.animeUrl, entry.anilistId) &&
+                                PlaybackProgress.isEpisodeWatched(entry, meta.episodeNumber)
+                        }
+                }.map { it.id }
 
         /** Groups rows by anime title, sorts groups alphabetically and episodes by number. */
         fun groupRows(rows: List<Row>): List<DownloadGroup> =
