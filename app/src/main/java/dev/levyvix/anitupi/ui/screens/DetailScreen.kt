@@ -66,7 +66,9 @@ import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.EpisodeFilter
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.ui.DetailViewModel
@@ -93,6 +95,7 @@ fun DetailScreen(
     val colors = LocalAniColors.current
     var showListDialog by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
+    val hasDualAudio = EpisodeFilter.hasDualAudio(state.availableAudios)
 
     val source = state.selectedSource
     val historyEntry =
@@ -310,6 +313,13 @@ fun DetailScreen(
                                     Pill("${state.episodes.size} disponíveis")
                                 }
                             }
+                            if (hasDualAudio) {
+                                Spacer(Modifier.height(8.dp))
+                                AudioToggle(
+                                    selected = state.selectedAudio,
+                                    onSelect = viewModel::selectAudio,
+                                )
+                            }
                             Spacer(Modifier.height(8.dp))
                         }
                     }
@@ -341,7 +351,7 @@ fun DetailScreen(
                         }
                     }
                 } else {
-                    items(state.episodes, key = { "${it.season}-${it.number}-${it.url}" }) { episode ->
+                    items(state.episodes, key = { "${it.season}-${it.number}-${it.audio}-${it.url}" }) { episode ->
                         EpisodeRow(
                             episode = episode,
                             sourceLabel =
@@ -878,4 +888,35 @@ private fun AniListEditDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AudioToggle(
+    selected: String?,
+    onSelect: (String) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val active = AudioTrack.normalize(selected)
+    val shape = RoundedCornerShape(Dimens.smallRadius)
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        AudioTrack.OPTIONS.forEach { audio ->
+            val isSelected = active == audio
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(shape)
+                    .background(if (isSelected) colors.accent else colors.surface)
+                    .border(1.dp, if (isSelected) colors.accent else colors.border, shape)
+                    .clickable { onSelect(audio) }
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    AudioTrack.label(audio) ?: audio,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isSelected) colors.onAccent else colors.textWeak,
+                )
+            }
+        }
+    }
 }

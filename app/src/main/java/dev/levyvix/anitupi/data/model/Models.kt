@@ -8,6 +8,7 @@ data class AnimeMetadata(
     val url: String,
     val source: String,
     val params: Map<String, String> = emptyMap(),
+    val audio: String? = null,
 )
 
 @Serializable
@@ -16,6 +17,7 @@ data class ScrapedEpisodes(
     val urls: List<String>,
     val source: String,
     val season: Int = 1,
+    val audio: String? = null,
 ) {
     fun isValid(): Boolean = source.isNotBlank() && titles.size == urls.size && urls.all { it.startsWith("http") }
 }
@@ -25,6 +27,7 @@ data class AnimeSource(
     val url: String,
     val source: String,
     val params: Map<String, String> = emptyMap(),
+    val audio: String? = null,
 )
 
 @Serializable
@@ -41,6 +44,7 @@ data class Episode(
     val url: String,
     val source: String,
     val season: Int = 1,
+    val audio: String? = null,
 )
 
 /** A related anime (next/previous season, sequel, spin-off…) linked from details and the player. */
@@ -149,6 +153,7 @@ data class AiringBinding(
     val source: String = "",
     val animeUrl: String = "",
     val params: Map<String, String> = emptyMap(),
+    val audio: String? = null,
     val lastDownloadedEpisode: Int = 0,
     val enabled: Boolean = true,
 )

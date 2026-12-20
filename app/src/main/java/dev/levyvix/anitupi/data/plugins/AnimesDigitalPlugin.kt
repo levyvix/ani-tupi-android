@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.net.Http
@@ -328,6 +329,7 @@ class AnimesDigitalPlugin : ScraperPlugin {
                         title = data.baseTitle,
                         url = legendadoUrl,
                         source = name,
+                        audio = AudioTrack.LEGENDADO,
                     ),
                 )
             }
@@ -338,6 +340,7 @@ class AnimesDigitalPlugin : ScraperPlugin {
                         title = "${data.baseTitle} Dublado",
                         url = dubladoUrl,
                         source = name,
+                        audio = AudioTrack.DUBLADO,
                     ),
                 )
             }
@@ -374,7 +377,10 @@ class AnimesDigitalPlugin : ScraperPlugin {
     ): List<ScrapedEpisodes> {
         return try {
             val (titles, urls) = scrapeSeriesPage(anime, url)
-            val audioType = if ("dublado" in anime.lowercase(Locale.ROOT)) "dublado" else "legendado"
+            val audioType =
+                AudioTrack.normalize(params?.get("audio"))
+                    ?: AudioTrack.detect(anime)
+                    ?: AudioTrack.LEGENDADO
             val homepageEpisodes = searchHomepageIncremental(anime, audioType)
 
             if (homepageEpisodes.isNotEmpty()) {
@@ -385,13 +391,16 @@ class AnimesDigitalPlugin : ScraperPlugin {
                             titles = merged.first,
                             urls = merged.second,
                             source = name,
+                            audio = audioType,
                         ),
                     )
                 }
             }
 
             if (titles.isNotEmpty()) {
-                return listOf(ScrapedEpisodes(titles = titles, urls = urls, source = name))
+                return listOf(
+                    ScrapedEpisodes(titles = titles, urls = urls, source = name, audio = audioType),
+                )
             }
             emptyList()
         } catch (_: Exception) {

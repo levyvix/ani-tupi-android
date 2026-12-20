@@ -16,7 +16,9 @@ import dev.levyvix.anitupi.R
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.SearchRanking
+import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,11 +65,19 @@ class AiringWorker(
                                 animeTitle = binding.title,
                                 animeUrl = binding.animeUrl,
                                 params = binding.params,
+                                audio = binding.audio,
                             )
                         } catch (_: Exception) {
                             emptyList()
                         }
-                    val pending = episodes.filter { it.number in (floor + 1)..aired }
+                    val wantedAudio = AudioTrack.normalize(binding.audio) ?: AudioTrack.LEGENDADO
+                    val wantedSeason = TextUtils.seasonNumber(binding.title)
+                    val pending =
+                        episodes.filter { episode ->
+                            episode.season == wantedSeason &&
+                                episode.number in (floor + 1)..aired &&
+                                (AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO) == wantedAudio
+                        }
                     if (pending.isEmpty()) continue
                     var newest = binding.lastDownloadedEpisode
                     for (episode in pending) {
@@ -131,6 +141,7 @@ class AiringWorker(
                             url = source.url,
                             source = source.source,
                             params = source.params,
+                            audio = source.audio,
                         )
                     val episodes =
                         try {
@@ -147,6 +158,7 @@ class AiringWorker(
                             source = source.source,
                             animeUrl = source.url,
                             params = source.params,
+                            audio = source.audio,
                             lastDownloadedEpisode = 0,
                             enabled = true,
                         )

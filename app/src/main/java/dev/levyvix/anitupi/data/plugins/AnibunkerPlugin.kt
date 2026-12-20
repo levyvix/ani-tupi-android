@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.net.Http
@@ -213,18 +214,34 @@ class AnibunkerPlugin : ScraperPlugin {
                     url = url,
                     source = name,
                     params = if (audio != null) mapOf("audio" to audio) else emptyMap(),
+                    audio = AudioTrack.normalize(audio),
                 )
         }
         return results.values.toList()
     }
 
-    override fun searchEpisodes(
-        anime: String,
+    private fun audioFromValue(value: String?): String? =
+        when (value?.trim()) {
+            "0" -> AudioTrack.DUBLADO
+            "1" -> AudioTrack.LEGENDADO
+            else -> AudioTrack.normalize(value)
+        }
+
+    private fun currentAudio(doc: Document): String? = audioFromValue(doc.selectFirst("input#subtitled")?.attr("value"))
+
+    private fun availableAudios(doc: Document): List<String> =
+        doc
+            .select("#eps--select option")
+            .mapNotNull { option ->
+                audioFromValue(option.attr("value")) ?: AudioTrack.normalize(option.text())
+            }.distinct()
+
+    private fun collectEpisodes(
+        doc: Document,
         url: String,
-        params: Map<String, String>?,
-    ): List<ScrapedEpisodes> {
-        val doc = page(url, params?.get("audio"))
-        val episodes = pagedEpisodes(doc, url)
+    ): Map<Int, String> {
+        val episodes = LinkedHashMap<Int, String>()
+        episodes.putAll(pagedEpisodes(doc, url))
         for (link in doc.select(""".eps-display a[href^="/anime/"]""")) {
             val label = link.selectFirst(".ep_number") ?: continue
             val numberText = label.text().trim()
@@ -232,15 +249,36 @@ class AnibunkerPlugin : ScraperPlugin {
             val number = numberText.toIntOrNull() ?: continue
             episodes[number] = baseUrl + link.attr("href")
         }
-        if (episodes.isEmpty()) return emptyList()
-        val numbers = episodes.keys.sorted()
-        return listOf(
+        return episodes
+    }
+
+    override fun searchEpisodes(
+        anime: String,
+        url: String,
+        params: Map<String, String>?,
+    ): List<ScrapedEpisodes> {
+        val defaultDoc = page(url)
+        val available = availableAudios(defaultDoc)
+        val batchAudios =
+            if (available.isNotEmpty()) {
+                available
+            } else {
+                listOfNotNull(currentAudio(defaultDoc) ?: AudioTrack.normalize(params?.get("audio")))
+            }
+        if (batchAudios.isEmpty()) return emptyList()
+        val current = currentAudio(defaultDoc)
+        return batchAudios.mapNotNull { audio ->
+            val doc = if (audio == current) defaultDoc else page(url, audio)
+            val episodes = collectEpisodes(doc, url)
+            if (episodes.isEmpty()) return@mapNotNull null
+            val numbers = episodes.keys.sorted()
             ScrapedEpisodes(
                 titles = numbers.map { it.toString() },
                 urls = numbers.map { episodes[it]!! },
                 source = name,
-            ),
-        )
+                audio = audio,
+            )
+        }
     }
 
     override fun searchPlayerSrc(

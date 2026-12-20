@@ -57,6 +57,10 @@ class CoreLogicTest {
     fun extractsEpisodeNumberAndSkipsSpecials() {
         assertEquals(5, TextUtils.episodeNumber("Episódio 5 - O começo"))
         assertEquals(12, TextUtils.episodeNumber("Anime 2 - Ep 12"))
+        // Episode title may end in numbers ("parte 2", "Tóquio - 1"); the marker wins.
+        assertEquals(5, TextUtils.episodeNumber("Episódio 5 - Morte ao feto amaldiçoado - 2"))
+        assertEquals(54, TextUtils.episodeNumber("Episódio 54 - A primeira colônia de Tóquio - 1"))
+        assertEquals(14, TextUtils.episodeNumber("Episódio 14 - Intercâmbio na escola - Batalha de Grupos 0 -"))
         assertNull(TextUtils.episodeNumber("OVA Especial 1"))
         assertNull(TextUtils.episodeNumber("Filme"))
         assertNull(TextUtils.episodeNumber("Sem número"))
