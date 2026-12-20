@@ -37,6 +37,8 @@ class PlayerViewModel(
         val playbackSpeed: Float = 1f,
         /** Saved position for the current episode, used when the player is (re)created. */
         val resumePositionMs: Long = 0L,
+        /** Set when the last available episode ends and the anime has sequels. */
+        val showSequelOffer: Boolean = false,
     ) {
         val currentSource: PlayerSource? get() = sources.getOrNull(sourceIndex)
         val hasNext: Boolean get() = request != null && episodeIndex < request.episodes.lastIndex
@@ -90,6 +92,7 @@ class PlayerViewModel(
                 sourceIndex = 0,
                 attempt = s.attempt + 1,
                 resumePositionMs = resumeMs,
+                showSequelOffer = false,
             )
         viewModelScope.launch {
             try {
@@ -270,11 +273,20 @@ class PlayerViewModel(
         val s = _state.value
         val request = s.request ?: return
         if (s.episodeIndex >= request.episodes.lastIndex) {
-            _state.value = s.copy(notice = "Você chegou ao último episódio disponível")
+            val hasSequels = request.sequels.isNotEmpty()
+            _state.value =
+                s.copy(
+                    showSequelOffer = hasSequels,
+                    notice = if (hasSequels) null else "Você chegou ao último episódio disponível",
+                )
             return
         }
         _state.value = s.copy(episodeIndex = s.episodeIndex + 1)
         loadCurrent()
+    }
+
+    fun dismissSequelOffer() {
+        _state.value = _state.value.copy(showSequelOffer = false)
     }
 
     fun previousEpisode() {

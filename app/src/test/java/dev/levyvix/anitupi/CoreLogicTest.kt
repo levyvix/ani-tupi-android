@@ -334,6 +334,111 @@ class CoreLogicTest {
     }
 
     @Test
+    fun linksAnimeSeasonsAndDropsNonAnimeRelations() {
+        val media =
+            AlMedia(
+                id = 139587,
+                title = AlTitle(romaji = "Tensei Shitara Ken Deshita", english = "Reincarnated as a Sword"),
+                relations =
+                    AlRelations(
+                        edges =
+                            listOf(
+                                AlRelationEdge(
+                                    relationType = "ADAPTATION",
+                                    node =
+                                        AlRelationNode(
+                                            id = 97466,
+                                            title = AlTitle(romaji = "Tensei Shitara Ken Deshita"),
+                                            format = "NOVEL",
+                                        ),
+                                ),
+                                AlRelationEdge(
+                                    relationType = "ALTERNATIVE",
+                                    node =
+                                        AlRelationNode(
+                                            id = 98014,
+                                            title = AlTitle(romaji = "Tensei Shitara Ken Deshita"),
+                                            format = "MANGA",
+                                        ),
+                                ),
+                                AlRelationEdge(
+                                    relationType = "SEQUEL",
+                                    node =
+                                        AlRelationNode(
+                                            id = 159042,
+                                            title =
+                                                AlTitle(
+                                                    romaji = "Tensei Shitara Ken Deshita 2nd Season",
+                                                    english = "Reincarnated as a Sword Season 2",
+                                                ),
+                                            format = "ONA",
+                                            status = "FINISHED",
+                                            episodes = 12,
+                                        ),
+                                ),
+                                AlRelationEdge(
+                                    relationType = "SIDE_STORY",
+                                    node =
+                                        AlRelationNode(
+                                            id = 164246,
+                                            title = AlTitle(romaji = "TenKen 4-koma Gekijou"),
+                                            format = "MANGA",
+                                        ),
+                                ),
+                            ),
+                    ),
+            )
+        val related = DetailViewModel.relatedAnimes(media)
+        assertEquals(1, related.size)
+        val seasonTwo = related.single()
+        assertEquals(159042, seasonTwo.id)
+        assertEquals("Reincarnated as a Sword Season 2", seasonTwo.title)
+        assertEquals("Próxima temporada", seasonTwo.relationLabel)
+        assertTrue(seasonTwo.isSeason)
+        assertTrue(seasonTwo.isReleased)
+
+        val seasonTwoPage =
+            AlMedia(
+                id = 159042,
+                relations =
+                    AlRelations(
+                        edges =
+                            listOf(
+                                AlRelationEdge(
+                                    relationType = "PREQUEL",
+                                    node =
+                                        AlRelationNode(
+                                            id = 139587,
+                                            title = AlTitle(romaji = "Tensei Shitara Ken Deshita"),
+                                            format = "ONA",
+                                            status = "FINISHED",
+                                            episodes = 12,
+                                        ),
+                                ),
+                                AlRelationEdge(
+                                    relationType = "SEQUEL",
+                                    node =
+                                        AlRelationNode(
+                                            id = 999,
+                                            title = AlTitle(romaji = "Tensei Shitara Ken Deshita Movie"),
+                                            format = "MOVIE",
+                                            status = "NOT_YET_RELEASED",
+                                        ),
+                                ),
+                            ),
+                    ),
+            )
+        val seasons = DetailViewModel.relatedAnimes(seasonTwoPage)
+        assertEquals(listOf("SEQUEL", "PREQUEL"), seasons.map { it.relationType })
+        assertEquals("Sequência", seasons[0].relationLabel)
+        assertEquals("Temporada anterior", seasons[1].relationLabel)
+        assertFalse(seasons[0].isSeason)
+        assertFalse(seasons[0].isReleased)
+        assertTrue(seasons[1].isSeason)
+        assertTrue(seasons[1].isReleased)
+    }
+
+    @Test
     fun matchesFirstSeasonAndRejectsOtherSeasonsAndUnrelated() {
         val seasonOne = AlMedia(id = 177474, title = AlTitle(romaji = "Tougen Anki"))
         val context = DetailViewModel.buildSourceContext(seasonOne, seasonOne.displayTitle)

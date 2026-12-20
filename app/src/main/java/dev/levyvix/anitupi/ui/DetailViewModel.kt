@@ -10,6 +10,7 @@ import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AnimeSource
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.data.model.SearchRanking
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
@@ -349,6 +350,7 @@ class DetailViewModel(
             episodes.associate { ep ->
                 "${ep.season}-${ep.number}" to episodeCandidates(ep)
             }
+        val sequels = relatedAnimes(media).filter { it.relationType == "SEQUEL" }
         container.playback.play(
             PlaybackRequest(
                 animeTitle = s.title,
@@ -360,6 +362,7 @@ class DetailViewModel(
                 cover = media?.cover,
                 totalEpisodes = media?.totalEpisodes?.takeIf { it > 0 } ?: episodes.size,
                 episodeCandidates = candidatesByEpisode,
+                sequels = sequels,
             ),
         )
     }
@@ -613,6 +616,40 @@ class DetailViewModel(
         }
 
         private val SERIES_FORMATS = setOf("TV", "TV_SHORT", "ONA")
+        private val ANIME_RELATION_FORMATS =
+            setOf("TV", "TV_SHORT", "ONA", "OVA", "MOVIE", "SPECIAL", "MUSIC")
+        private val RELATED_RELATION_TYPES =
+            listOf("SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE")
+
+        /**
+         * Anime-only relations from AniList, seasons first. Novel/manga adaptations and
+         * side stories are dropped so every linked item opens another anime page.
+         */
+        fun relatedAnimes(media: AlMedia?): List<RelatedAnime> =
+            media
+                ?.relations
+                ?.edges
+                .orEmpty()
+                .mapNotNull { edge ->
+                    val node = edge.node ?: return@mapNotNull null
+                    val relationType = edge.relationType ?: return@mapNotNull null
+                    if (relationType !in RELATED_RELATION_TYPES) return@mapNotNull null
+                    if (node.format !in ANIME_RELATION_FORMATS) return@mapNotNull null
+                    val title =
+                        node.title?.english?.takeIf { it.isNotBlank() }
+                            ?: node.title?.romaji?.takeIf { it.isNotBlank() }
+                            ?: node.title?.native?.takeIf { it.isNotBlank() }
+                            ?: return@mapNotNull null
+                    RelatedAnime(
+                        id = node.id,
+                        title = title,
+                        relationType = relationType,
+                        format = node.format,
+                        status = node.status,
+                        episodes = node.episodes,
+                    )
+                }.distinctBy { it.id }
+                .sortedBy { RELATED_RELATION_TYPES.indexOf(it.relationType) }
 
         private fun nodeTitles(node: AlRelationNode): List<String> =
             listOfNotNull(node.title?.romaji, node.title?.english, node.title?.native)

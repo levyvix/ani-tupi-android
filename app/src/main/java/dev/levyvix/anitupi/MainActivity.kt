@@ -350,6 +350,12 @@ private fun AniTupiAppUi(container: AppContainer) {
                             container.playback.clear()
                             navController.popBackStack()
                         },
+                        onOpenAnime = { id ->
+                            container.playback.clear()
+                            navController.navigate("anime/$id") {
+                                popUpTo("player") { inclusive = true }
+                            }
+                        },
                     )
                 }
             }
@@ -384,6 +390,7 @@ private fun DetailDestination(
         pluginNames = pluginNames,
         onBack = { navController.popBackStack() },
         onPlay = { navController.navigate("player") },
+        onOpenAnime = { id -> navController.navigate("anime/$id") },
     )
 }
 

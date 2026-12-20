@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -89,6 +90,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.PlayerViewModel
@@ -113,6 +115,7 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     pluginNames: Map<String, String>,
     onBack: () -> Unit,
+    onOpenAnime: (Int) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
     val colors = LocalAniColors.current
@@ -300,6 +303,11 @@ fun PlayerScreen(
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
         bumpControls()
+    }
+
+    fun openRelated(anime: RelatedAnime) {
+        viewModel.dismissSequelOffer()
+        onOpenAnime(anime.id)
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -739,6 +747,7 @@ fun PlayerScreen(
                         Modifier.weight(1f),
                         contentAlignment = Alignment.CenterStart,
                     ) {
+                        val nextSequel = state.request?.sequels?.firstOrNull()
                         if (state.hasNext) {
                             Box(Modifier.padding(start = 14.dp)) {
                                 PlayerControlButton(
@@ -746,6 +755,17 @@ fun PlayerScreen(
                                     label = "Próximo",
                                     onClick = {
                                         viewModel.nextEpisode()
+                                        bumpControls()
+                                    },
+                                )
+                            }
+                        } else if (nextSequel != null) {
+                            Box(Modifier.padding(start = 14.dp)) {
+                                PlayerControlButton(
+                                    icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    label = if (nextSequel.isSeason) "Próxima temporada" else "Sequência",
+                                    onClick = {
+                                        openRelated(nextSequel)
                                         bumpControls()
                                     },
                                 )
@@ -807,6 +827,55 @@ fun PlayerScreen(
                             }
                         }
                     }
+                    val sequels = request?.sequels.orEmpty()
+                    if (sequels.isNotEmpty()) {
+                        item {
+                            Column(Modifier.padding(top = 10.dp)) {
+                                Text(
+                                    "Próxima temporada",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.textTertiary,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                sequels.forEach { sequel ->
+                                    val shape = RoundedCornerShape(Dimens.smallRadius)
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(shape)
+                                            .clickable {
+                                                showEpisodes = false
+                                                openRelated(sequel)
+                                                bumpControls()
+                                            }.padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                if (sequel.isReleased) sequel.relationLabel else "Em breve",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.accent,
+                                            )
+                                            Text(
+                                                sequel.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.text,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Abrir ${sequel.title}",
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -821,6 +890,89 @@ fun PlayerScreen(
             },
         )
     }
+
+    val sequels = state.request?.sequels.orEmpty()
+    if (state.showSequelOffer && sequels.isNotEmpty()) {
+        SequelOfferDialog(
+            sequels = sequels,
+            onDismiss = viewModel::dismissSequelOffer,
+            onOpen = { sequel -> openRelated(sequel) },
+        )
+    }
+}
+
+@Composable
+private fun SequelOfferDialog(
+    sequels: List<RelatedAnime>,
+    onDismiss: () -> Unit,
+    onOpen: (RelatedAnime) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val anyReleased = sequels.any { it.isReleased }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Text(
+                if (anyReleased) "Continuar com a próxima temporada?" else "Próxima temporada",
+                color = colors.text,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (anyReleased) {
+                        "Você chegou ao fim dos episódios disponíveis desta temporada."
+                    } else {
+                        "A próxima temporada ainda não foi lançada, mas você pode abrir a página para acompanhar."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textWeak,
+                )
+                sequels.forEach { sequel ->
+                    val shape = RoundedCornerShape(Dimens.smallRadius)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.border, shape)
+                            .clickable { onOpen(sequel) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (sequel.isReleased) sequel.relationLabel else "Em breve",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.accent,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                sequel.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Abrir ${sequel.title}",
+                            tint = colors.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Agora não", color = colors.textWeak)
+            }
+        },
+    )
 }
 
 private fun formatSpeed(speed: Float): String {
