@@ -7,15 +7,16 @@ busca em todas as fontes, episódios, player HLS, downloads offline, monitor de 
 
 ## Funcionalidades
 
-- **Início** — animes em alta, temporada atual e em lançamento (AniList), "Continuar assistindo" com o histórico local e, quando logado, a seção **"Novos episódios"** com apenas os animes **atrasados**: os da lista Assistindo com próximo episódio agendado nos próximos 90 dias que têm episódio já exibido não assistido ("Você viu EP X · já saiu EP Y" + selo de atraso) e os finalizados há menos de 60 dias ainda não completados, seguindo as regras da aba de novos episódios do CLI e ordenados do mais atrasado para o menos atrasado. Animes em dia ficam de fora.
-- **Busca** — consulta as 11 fontes em paralelo e o catálogo do AniList; os resultados aparecem **dinamicamente conforme cada fonte responde** (sem esperar a mais lenta), agrupados por título normalizado com um chip por fonte.
+- **Início** — animes em alta, temporada atual e em lançamento (AniList), "Continuar assistindo" com o histórico local e, quando logado, a seção **"Novos episódios"** com apenas os animes **atrasados**: os da lista Assistindo com próximo episódio agendado nos próximos 90 dias que têm episódio já exibido não assistido ("Você viu EP X · já saiu EP Y" + selo de atraso) e os finalizados há menos de 60 dias ainda não completados, seguindo as regras da aba de novos episódios do CLI e ordenados do mais atrasado para o menos atrasado. Animes em dia ficam de fora. O atalho **"Histórico"** abre a lista completa de animes assistidos, com status (Concluído ou continuar no EP N), contagem de episódios, remoção individual e limpeza com confirmação. Também há um atalho para o **leitor de mangás**.
+- **Busca** — consulta as 11 fontes em paralelo e o catálogo do AniList; os resultados aparecem **dinamicamente conforme cada fonte responde** (sem esperar a mais lenta), agrupados por título normalizado com um chip por fonte. As últimas 8 buscas ficam salvas em **"Buscas recentes"** (repetir, remover uma ou limpar todas) e a aba "Fontes" pode ser filtrada por uma fonte específica.
 - **Detalhes** — banner, capa, título (romaji/inglês), nota, duração, fãs, gêneros, sinopse, relacionados e **lista de episódios de todas as fontes** no modo "Todas": cada fonte contribui com o que tem disponível (ex.: se uma só tem 8 episódios e outra já tem 11, aparecem os 11), atualizando conforme as fontes respondem. Cada episódio usa a URL da fonte mais prioritária que o possui, na **mesma ordem de prioridade do ani-tupi oficial** (dattebayo → anitube → otakulogia → sushianimes → animesdigital → animefire → animesonlineio → goyabu → anroll → animesonlinecc → anibunker), com fallback automático para as demais fontes que têm o episódio se a extração falhar. Os chips de fonte filtram a lista quando você quer ver só uma fonte. A página oferece **"Continuar EP N"** usando o maior progresso entre histórico local e AniList.
-- **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, **velocidade de reprodução de 1x a 2,5x (1x padrão)**, **botão "Pular intro +80s"**, tela cheia imersiva com controles que se ocultam sozinhos, atualização automática de histórico e progresso no AniList.
-- **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, edição de status, progresso e nota, remoção de entradas.
-- **Downloads offline** — fila com progresso, pausa/retomada, remoção, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`). Cada episódio baixado também ganha um backup em `Downloads/ani-tupi/downloads/ani-tupi-<id>.zip`; depois de reinstalar o app, use **Downloads → Restaurar downloads do backup** e selecione essa pasta para recuperar os episódios sem baixar de novo.
+- **Player** — Media3/ExoPlayer com HLS (inclusive playlists servidas com URL `.jpg`), troca automática de fonte em caso de erro, próximo/anterior, seletor de episódios, **velocidade de reprodução de 1x a 2,5x (1x padrão)**, **pulo de abertura configurável (60s/80s/90s/120s, padrão 80s)**, **timer de sono** (15/30/45/60 min com contagem regressiva e pausa automática), tela cheia imersiva com controles que se ocultam sozinhos, atualização automática de histórico e progresso no AniList.
+- **Biblioteca AniList (login opcional)** — OAuth implícito em WebView (com fallback para colar token/URL), perfil e estatísticas, listas Assistindo/Planejado/Concluído/Pausado/Dropado/Reassistindo, **filtro por título** (sem diferenciar maiúsculas/acentos) e **ordenação** (Padrão, A-Z, Progresso, Nota, Recentes) inclusive nas seções de Planejados, edição de status, progresso e nota, remoção de entradas.
+- **Mangás (MangaDex)** — card "Mangás" na Home abre o leitor online com populares, busca por título, detalhes com descrição higienizada/colapsável, capítulos traduzidos para pt-BR, leitor vertical de páginas com indicador de página e seção **"Continuar lendo"** salva localmente (até 30 mangás).
+- **Downloads offline** — fila agrupada por anime com progresso, pausa/retomada, remoção, **tentar novamente downloads que falharam**, download em HLS via Media3 (`SimpleCache` + `HlsDownloader`), reprodução offline usando o cache e seletor de intervalo (`1-12`, `5-`, `-3`, `2,5`). A opção **"Baixar só no Wi-Fi"** faz a fila aguardar uma rede unmetered. Cada episódio baixado também ganha um backup em `Downloads/ani-tupi/downloads/ani-tupi-<id>.zip`; depois de reinstalar o app, use **Downloads → Restaurar downloads do backup** e selecione essa pasta para recuperar os episódios sem baixar de novo.
 - **Monitor de lançamentos (airing download)** — verifica a lista "Assistindo" do AniList, detecta episódios já exibidos e não assistidos, escolhe automaticamente uma fonte compatível (ou usa a fonte marcada em "Monitorar"), baixa via WorkManager em intervalo configurável (15/30/60 min) e notifica.
 - **Atualizações no app** — em **Ajustes → Atualizações** o app consulta a última release do GitHub, baixa o APK novo com progresso e abre o instalador do Android. Também faz uma checagem silenciosa a cada 24h ao abrir e mostra um banner "Nova versão disponível" na tela inicial. Para repositório privado, basta salvar um token do GitHub (com leitura de Releases/Contents) no próprio card; o token fica só no aparelho.
-- **Ajustes** — tema escuro/claro/sistema, ativar/desativar fontes, downloads em paralelo, conta AniList, atualizações, limpeza do histórico.
+- **Ajustes** — tema escuro/claro/sistema, ativar/desativar fontes, downloads em paralelo, baixar só no Wi-Fi, **modo anônimo** (não salva histórico/posição nem sincroniza progresso no AniList), pulo de abertura, conta AniList, atualizações, limpeza do histórico.
 
 ### Plugins portados (1:1 do ani-tupi)
 
@@ -24,7 +25,7 @@ busca em todas as fontes, episódios, player HLS, downloads offline, monitor de 
 Limitações conhecidas do port:
 - Caminhos que dependiam de Selenium/browser (ex.: player AniDrive do AnRoll, fallback de browser do AnimesDigital) não existem no app; nesses casos o plugin retorna erro ou tenta as alternativas HTTP.
 - Busca do AnimesDigital usa similaridade Levenshtein local no lugar de `thefuzz`.
-- Mangá/leitor PDF ainda não foi portado (próxima etapa).
+- Mangá: o leitor online via MangaDex cobre busca, populares, capítulos em pt-BR (até 100 por obra) e leitura de páginas; downloads offline/PDF e as demais fontes de mangá do CLI (MangaLivre/Mugiwaras) ainda não foram portados.
 
 ## Stack
 
@@ -42,9 +43,10 @@ app/src/main/java/dev/levyvix/anitupi/
   airing/AiringWorker.kt   # monitor de lançamentos + scheduler
   download/                # Media3 DownloadManager, DownloadService, downloader com headers
   data/anilist/            # cliente GraphQL e modelos do AniList
+  data/manga/              # cliente, modelos e formatação do MangaDex
   data/plugins/            # contrato ScraperPlugin, PluginKit, BloggerResolver e 11 plugins
-  data/repo/               # repositórios locais (histórico, ajustes, auth, airing, downloads)
-  playback/                # sessão de reprodução entre detalhe e player
+  data/repo/               # repositórios locais (histórico, ajustes, auth, airing, downloads, mangás)
+  playback/                # sessão de reprodução, progresso, timer de sono e política de rastreamento
   ui/                      # ViewModels, telas Compose e tema
 app/src/test/              # testes unitários da lógica pura
 scripts/                   # setup do ambiente e emulador
