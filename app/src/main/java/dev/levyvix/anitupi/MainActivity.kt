@@ -69,6 +69,7 @@ import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.DownloadsViewModel
+import dev.levyvix.anitupi.ui.HistoryViewModel
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.PlayerViewModel
@@ -76,6 +77,7 @@ import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
 import dev.levyvix.anitupi.ui.screens.DetailScreen
 import dev.levyvix.anitupi.ui.screens.DownloadsScreen
+import dev.levyvix.anitupi.ui.screens.HistoryScreen
 import dev.levyvix.anitupi.ui.screens.HomeScreen
 import dev.levyvix.anitupi.ui.screens.LibraryScreen
 import dev.levyvix.anitupi.ui.screens.PlayerScreen
@@ -208,6 +210,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 )
                             },
                             onOpenSearch = { selectTab("search") },
+                            onOpenHistory = { navController.navigate("history") },
                             onOpenProfile = { selectTab("library") },
                             onOpenSettings = { navController.navigate("settings") },
                         )
@@ -272,6 +275,27 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 navController.navigate("player")
                             },
                             onOpenLibrary = { selectTab("library") },
+                        )
+                    }
+                }
+
+                composable("history") {
+                    val vm: HistoryViewModel = viewModel(factory = vmFactory { HistoryViewModel(container) })
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        HistoryScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onContinue = { entry ->
+                                navController.navigate(
+                                    detailRoute(
+                                        source = entry.source,
+                                        url = entry.animeUrl,
+                                        title = entry.animeTitle,
+                                        anilistId = entry.anilistId,
+                                        episode = PlaybackProgress.continueEpisodeNumber(entry),
+                                    ),
+                                )
+                            },
                         )
                     }
                 }
