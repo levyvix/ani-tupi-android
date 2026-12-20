@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/levyvix/ani-tupi-android/compare/v0.5.1...v0.6.0) (2026-12-20)
+
+
+### Features
+
+* links de temporadas na página do anime e no player ([#25](https://github.com/levyvix/ani-tupi-android/issues/25)) ([0baf5b2](https://github.com/levyvix/ani-tupi-android/commit/0baf5b2c15e50a616f5c9650ed1b6d1a32bc3530))
+
 ## [0.5.1](https://github.com/levyvix/ani-tupi-android/compare/v0.5.0...v0.5.1) (2026-12-19)
 
 
