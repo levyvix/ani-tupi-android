@@ -427,7 +427,6 @@ private fun AniTupiAppUi(container: AppContainer) {
                     val vm: PlayerViewModel = viewModel(factory = vmFactory { PlayerViewModel(app) })
                     PlayerScreen(
                         viewModel = vm,
-                        pluginNames = pluginNames,
                         onBack = {
                             container.playback.clear()
                             navController.popBackStack()
