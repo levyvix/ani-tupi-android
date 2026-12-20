@@ -23,10 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +62,10 @@ fun MangaDetailScreen(
         remember(history, detail?.id) {
             detail?.let { manga -> history.firstOrNull { it.mangaId == manga.id } }
         }
+    val description = remember(detail?.description) { MangaFormat.cleanDescription(detail?.description) }
+    val descriptionIsLong =
+        description != null && (description.length > 350 || description.lines().size > 6)
+    var descriptionExpanded by rememberSaveable(detail?.id) { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(colors.canvas)) {
         when {
@@ -121,14 +129,35 @@ fun MangaDetailScreen(
                             }
                         }
                     }
-                    if (!detail.description.isNullOrBlank()) {
+                    if (description != null) {
                         item {
                             Spacer(Modifier.height(16.dp))
-                            Text(
-                                detail.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textWeak,
-                            )
+                            Column {
+                                Text(
+                                    description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textWeak,
+                                    maxLines = if (descriptionIsLong && !descriptionExpanded) 8 else Int.MAX_VALUE,
+                                    overflow =
+                                        if (descriptionIsLong && !descriptionExpanded) {
+                                            TextOverflow.Ellipsis
+                                        } else {
+                                            TextOverflow.Clip
+                                        },
+                                )
+                                if (descriptionIsLong) {
+                                    TextButton(
+                                        onClick = { descriptionExpanded = !descriptionExpanded },
+                                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            if (descriptionExpanded) "Mostrar menos" else "Ler mais",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.accent,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     if (lastRead != null) {

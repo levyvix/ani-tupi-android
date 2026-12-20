@@ -33,6 +33,27 @@ object MangaFormat {
 
     fun extractDescription(description: Map<String, String>): String? = localized(description)
 
+    private val markdownLink = Regex("""\[([^\]]+)\]\([^)]*\)""")
+    private val markdownHeading = Regex("""(?m)^\s{0,3}#{1,6}\s+""")
+    private val markdownQuote = Regex("""(?m)^\s{0,3}>\s?""")
+    private val markdownEmphasis = Regex("""\*\*|__|~~""")
+    private val excessiveBlankLines = Regex("""\n{3,}""")
+
+    /** Cleans lightweight markdown noise from MangaDex descriptions for display. */
+    fun cleanDescription(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val cleaned =
+            text
+                .replace(markdownLink, "$1")
+                .replace(markdownHeading, "")
+                .replace(markdownQuote, "")
+                .replace(markdownEmphasis, "")
+                .replace(excessiveBlankLines, "\n\n")
+                .trim()
+        return cleaned.ifEmpty { null }
+    }
+
     fun coverUrl(
         mangaId: String,
         fileName: String?,

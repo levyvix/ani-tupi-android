@@ -58,6 +58,30 @@ class MangaFormatTest {
     }
 
     @Test
+    fun cleansMarkdownDescriptionPreservingParagraphs() {
+        val raw =
+            """
+            # Sinopse
+
+            Veja o [site oficial](https://example.com) para **mais detalhes** e __novidades__.
+            > Uma citação ~~antiga~~.
+
+
+
+            Fim da descrição.
+            """.trimIndent()
+
+        assertEquals(
+            "Sinopse\n\nVeja o site oficial para mais detalhes e novidades.\nUma citação antiga.\n\nFim da descrição.",
+            MangaFormat.cleanDescription(raw),
+        )
+        assertEquals("Texto simples sem markdown.", MangaFormat.cleanDescription("Texto simples sem markdown."))
+        assertEquals("Linha 1\nLinha 2", MangaFormat.cleanDescription("Linha 1\nLinha 2"))
+        assertNull(MangaFormat.cleanDescription(null))
+        assertNull(MangaFormat.cleanDescription("   "))
+    }
+
+    @Test
     fun formatsChapterLabelsWithFallbacks() {
         assertEquals("Cap. 12.5 · O reencontro", MangaFormat.chapterLabel("12.5", "O reencontro"))
         assertEquals("Cap. 12.5", MangaFormat.chapterLabel(" 12.5 ", "  "))
