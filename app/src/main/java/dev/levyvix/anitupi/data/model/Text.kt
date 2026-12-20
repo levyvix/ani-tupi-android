@@ -32,6 +32,15 @@ object TextUtils {
 
     fun episodeNumber(title: String): Int? {
         if (specialWords.containsMatchIn(title)) return null
+        val marked =
+            episodeMarker
+                .findAll(title)
+                .lastOrNull()
+                ?.groupValues
+                ?.get(2)
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+        if (marked != null) return marked
         val match = numbers.findAll(title).lastOrNull() ?: return null
         return match.value.toIntOrNull()?.takeIf { it > 0 }
     }

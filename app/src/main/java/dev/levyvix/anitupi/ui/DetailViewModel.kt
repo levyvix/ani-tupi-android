@@ -9,7 +9,9 @@ import dev.levyvix.anitupi.data.anilist.AlRelationNode
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AnimeSource
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.EpisodeFilter
 import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.data.model.SearchRanking
 import dev.levyvix.anitupi.data.model.TextUtils
@@ -44,6 +46,8 @@ class DetailViewModel(
         val episodes: List<Episode> = emptyList(),
         val episodesLoading: Boolean = false,
         val episodesError: String? = null,
+        val availableAudios: List<String> = emptyList(),
+        val selectedAudio: String? = null,
         val message: String? = null,
         val downloading: Set<Int> = emptySet(),
         val loggedIn: Boolean = false,
@@ -54,10 +58,13 @@ class DetailViewModel(
     private val _state = MutableStateFlow(State(title = initialTitle.orEmpty()))
     val state: StateFlow<State> = _state.asStateFlow()
 
-    // Episodes already fetched per plugin, so the list can merge every source and update live.
-    private val episodesBySource = mutableMapOf<String, List<Episode>>()
-    private val episodeErrors = mutableMapOf<String, String>()
-    private val loadingEpisodeSources = mutableSetOf<String>()
+    // Episodes already fetched per source variant (plugin + audio), merged live.
+    private val episodesBySource = mutableMapOf<AnimeSource, List<Episode>>()
+    private val episodeErrors = mutableMapOf<AnimeSource, String>()
+    private val loadingEpisodeSources = mutableSetOf<AnimeSource>()
+    private val variantsByPlugin = LinkedHashMap<String, LinkedHashMap<String, AnimeSource>>()
+    private val variantTiers = mutableMapOf<Pair<String, String>, Int>()
+    private var audioPreference: String? = null
     private var matchContext: SourceMatchContext? = null
 
     // Official ani-tupi priority order: dattebayo, anitube, otakulogia, sushianimes, ...
@@ -67,9 +74,59 @@ class DetailViewModel(
 
     private fun preferredSource(): AnimeSource? {
         val s = _state.value
-        return s.selectedSource
+        val selected = s.selectedSource
+        val candidates =
+            if (selected != null) {
+                variantsByPlugin[selected.source].orEmpty().values.toList()
+            } else {
+                orderedVariants()
+            }
+        val audio = AudioTrack.normalize(s.selectedAudio)
+        val matched = candidates.firstOrNull { AudioTrack.normalize(it.audio) == audio }
+        if (matched != null) return matched
+        val fallback = candidates.firstOrNull()
+        if (fallback != null && audio != null && AudioTrack.normalize(fallback.audio) != audio) {
+            return fallback.copy(audio = audio)
+        }
+        return fallback
+            ?: selected
             ?: s.sources.minByOrNull { priorityIndex(it.source) }
             ?: s.sources.firstOrNull()
+    }
+
+    private fun sourceForEpisode(episode: Episode): AnimeSource? {
+        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        val variants = variantsByPlugin[episode.source].orEmpty().values.toList()
+        val matched = variants.firstOrNull { AudioTrack.normalize(it.audio) == audio }
+        if (matched != null) return matched
+        val fallback = variants.firstOrNull()
+        if (fallback != null) return fallback.copy(audio = audio)
+        return preferredSource()
+    }
+
+    private fun orderedVariants(plugins: Set<String>? = null): List<AnimeSource> {
+        val order =
+            priorityOrder.filter { variantsByPlugin.containsKey(it) } +
+                variantsByPlugin.keys.filter { it !in priorityOrder }
+        return order
+            .filter { plugins == null || it in plugins }
+            .flatMap { variantsByPlugin[it].orEmpty().values }
+    }
+
+    private fun rebuildSourcesState() {
+        val current = _state.value
+        val selected = current.selectedSource
+        val reps =
+            variantsByPlugin.keys
+                .sortedBy { priorityIndex(it) }
+                .mapNotNull { plugin ->
+                    if (selected != null && selected.source == plugin) {
+                        selected
+                    } else {
+                        variantsByPlugin[plugin]?.values?.firstOrNull()
+                    }
+                }
+        _state.value = current.copy(sources = reps)
     }
 
     val token = container.auth.state
@@ -103,26 +160,35 @@ class DetailViewModel(
             )
             val explicit =
                 if (initialSource != null && initialUrl != null) {
-                    AnimeSource(initialUrl, initialSource)
+                    val explicitAudio =
+                        AudioTrack.detect(initialTitle)
+                            ?: AudioTrack.detect(initialUrl)
+                            ?: AudioTrack.LEGENDADO
+                    AnimeSource(initialUrl, initialSource, audio = explicitAudio)
                 } else {
                     null
                 }
+            audioPreference = explicit?.audio
             val context = buildSourceContext(media, resolvedTitle)
             matchContext = context
+            val initialVariant = explicit?.let { registerVariant(it, tier = 0, load = false) }
             _state.value =
                 _state.value.copy(
                     loading = false,
                     media = media,
                     title = resolvedTitle,
-                    sources = listOfNotNull(explicit),
+                    sources = listOfNotNull(initialVariant),
+                    selectedSource = null,
+                    episodes = emptyList(),
                     loggedIn = container.anilistRepo.isLoggedIn,
                     binding = media?.let { container.airing.find(it.id) },
                     pendingAutoPlay = autoPlayEpisode,
+                    selectedAudio = initialVariant?.audio,
                 )
-            if (explicit != null) loadEpisodesFor(explicit)
-            // Sources stream in as each plugin answers; every source loads episodes in
-            // parallel and contributes to the merged list (official priority order).
-            launch { discoverSources(media, resolvedTitle, listOfNotNull(explicit), context) }
+            if (initialVariant != null) loadEpisodesFor(initialVariant)
+            // Sources stream in as each plugin answers; every source variant loads
+            // episodes in parallel and contributes to the merged list (official priority).
+            launch { discoverSources(media, resolvedTitle, context) }
         }
     }
 
@@ -169,7 +235,6 @@ class DetailViewModel(
     private suspend fun discoverSources(
         media: AlMedia?,
         title: String,
-        initial: List<AnimeSource>,
         context: SourceMatchContext,
     ) {
         val primary =
@@ -183,34 +248,41 @@ class DetailViewModel(
             _state.value = _state.value.copy(sourcesDone = true)
             return
         }
-        var merged = initial
-        val seenPlugins = initial.map { it.source }.toMutableSet()
+        val seenPlugins = mutableSetOf<String>()
 
         suspend fun runQuery(query: String) {
             try {
                 container.anime.searchIncremental(query) { hits ->
-                    // Pick the best relevant source per plugin: exact media-title match
-                    // first, then a matching season entry. Unrelated hits (popular lists,
-                    // other seasons/shows) are discarded instead of becoming a source.
-                    val selected = LinkedHashMap<String, Pair<AnimeSource, Int>>()
+                    // Pick the best relevant variant per (plugin, audio): exact media-title
+                    // match first, then a matching season entry. Unrelated hits (popular
+                    // lists, other seasons/shows) are discarded instead of becoming a source.
+                    val selected = LinkedHashMap<Pair<String, String>, Pair<AnimeSource, Int>>()
                     for (hit in hits) {
                         for (source in hit.sources) {
-                            if (source.source in seenPlugins) continue
+                            val audio =
+                                AudioTrack.normalize(source.audio)
+                                    ?: AudioTrack.normalize(source.params["audio"])
+                                    ?: AudioTrack.detect(hit.title)
+                                    ?: AudioTrack.detect(source.url)
+                                    ?: AudioTrack.LEGENDADO
+                            val normalizedSource =
+                                if (source.audio == audio) source else source.copy(audio = audio)
                             val tier = sourceMatchTier(hit.title, source.params, context) ?: continue
-                            val current = selected[source.source]
+                            val key = source.source to audio
+                            val current = selected[key]
                             if (current == null || tier > current.second) {
-                                selected[source.source] = source to tier
+                                selected[key] = normalizedSource to tier
                             }
                         }
                     }
                     if (selected.isNotEmpty()) {
-                        // One chip per plugin; earlier (higher-ranked) queries keep priority.
-                        val fresh = selected.values.map { it.first }
-                        merged = (merged + fresh).distinctBy { it.source }.sortedBy { priorityIndex(it.source) }
-                        seenPlugins.addAll(fresh.map { it.source })
-                        _state.value = _state.value.copy(sources = merged)
-                        // Every discovered source contributes episodes to the merged list.
-                        fresh.forEach { source -> loadEpisodesFor(source) }
+                        var changed = false
+                        for (pair in selected.values) {
+                            val (source, tier) = pair
+                            seenPlugins.add(source.source)
+                            if (registerVariant(source, tier, load = true) != null) changed = true
+                        }
+                        if (changed) rebuildSourcesState()
                     }
                 }
             } catch (_: Exception) {
@@ -222,7 +294,7 @@ class DetailViewModel(
         // first and pick the right season. Alternate titles only fill gaps.
         if (primary.isNotBlank()) runQuery(primary)
         val enabledCount = container.plugins.enabled().size
-        if (secondary.isNotEmpty() && (merged.isEmpty() || seenPlugins.size < enabledCount)) {
+        if (secondary.isNotEmpty() && (variantsByPlugin.isEmpty() || seenPlugins.size < enabledCount)) {
             coroutineScope {
                 secondary.forEach { query ->
                     launch { runQuery(query) }
@@ -242,15 +314,53 @@ class DetailViewModel(
     fun selectSource(source: AnimeSource) {
         _state.value = _state.value.copy(selectedSource = source, episodesError = null)
         rebuildEpisodes()
-        loadEpisodesFor(source)
+        val variants = variantsByPlugin[source.source]?.values?.toList() ?: listOf(source)
+        variants.forEach { loadEpisodesFor(it) }
+    }
+
+    /** Switches the visible episode list between dubbed and subtitled when both exist. */
+    fun selectAudio(audio: String) {
+        val normalized = AudioTrack.normalize(audio) ?: return
+        audioPreference = normalized
+        rebuildEpisodes()
+    }
+
+    private fun registerVariant(
+        source: AnimeSource,
+        tier: Int,
+        load: Boolean,
+    ): AnimeSource? {
+        val plugin = source.source
+        val audio =
+            AudioTrack.normalize(source.audio)
+                ?: AudioTrack.normalize(source.params["audio"])
+                ?: AudioTrack.LEGENDADO
+        val normalized = if (source.audio == audio) source else source.copy(audio = audio)
+        val pluginMap = variantsByPlugin.getOrPut(plugin) { LinkedHashMap() }
+        val key = plugin to audio
+        val existing = pluginMap[audio]
+        val existingTier = variantTiers[key] ?: Int.MIN_VALUE
+        if (existing != null) {
+            if (existing == normalized) {
+                if (tier > existingTier) variantTiers[key] = tier
+                return null
+            }
+            if (tier <= existingTier) return null
+            episodesBySource.remove(existing)
+            episodeErrors.remove(existing)
+        }
+        pluginMap[audio] = normalized
+        variantTiers[key] = tier
+        if (load) loadEpisodesFor(normalized)
+        return normalized
     }
 
     private fun loadEpisodesFor(source: AnimeSource) {
-        if (source.source in episodesBySource) {
+        if (source in episodesBySource) {
             rebuildEpisodes()
             return
         }
-        if (!loadingEpisodeSources.add(source.source)) return
+        if (!loadingEpisodeSources.add(source)) return
         val animeTitle =
             _state.value.media
                 ?.searchTitle
@@ -266,35 +376,56 @@ class DetailViewModel(
                             animeUrl = source.url,
                             params = source.params,
                             fallbackSeason = matchContext?.desiredSeason,
+                            audio = source.audio,
                         )
                     }
-                episodesBySource[source.source] = episodes
-                episodeErrors.remove(source.source)
+                episodesBySource[source] = episodes
+                episodeErrors.remove(source)
             } catch (e: Exception) {
-                episodeErrors[source.source] = e.message ?: "Não foi possível carregar os episódios"
-                episodesBySource[source.source] = emptyList()
+                episodeErrors[source] = e.message ?: "Não foi possível carregar os episódios"
+                episodesBySource[source] = emptyList()
             } finally {
-                loadingEpisodeSources.remove(source.source)
+                loadingEpisodeSources.remove(source)
             }
             rebuildEpisodes()
         }
     }
 
     /**
-     * Merges episodes from every loaded source. The selected source has priority for
-     * URLs/titles, and sources with fewer episodes no longer truncate the list: the
-     * union is shown (e.g. 11 episodes from AnimeFire even if SushiAnimes only has 8).
+     * Merges episodes from every loaded source variant. The official priority order
+     * decides which source URL represents each (episode, audio) pair, and the visible
+     * list is filtered to the selected audio when both variants exist.
      */
     private fun rebuildEpisodes() {
         val s = _state.value
-        // Official ani-tupi priority order decides which source URL represents each episode.
-        val orderedSources =
-            priorityOrder.filter { it in episodesBySource } +
-                episodesBySource.keys.filter { it !in priorityOrder }
-        val merged = mergeEpisodes(orderedSources, episodesBySource)
-        val visible = s.selectedSource?.let { selected -> merged.filter { it.source == selected.source } } ?: merged
+        val scopePlugins =
+            s.selectedSource?.let { setOf(it.source) } ?: variantsByPlugin.keys.toSet()
+        val variants = orderedVariants(scopePlugins)
+        val merged =
+            sortedMapOf<Triple<Int, Int, String>, Episode>(
+                compareBy({ it.first }, { it.second }, { it.third }),
+            )
+        val desiredSeason = matchContext?.desiredSeason ?: TextUtils.seasonNumber(s.title)
+        val maxEpisodes = s.media?.totalEpisodes?.takeIf { it > 0 }
+        for (variant in variants) {
+            val list = episodesBySource[variant] ?: continue
+            for (episode in list) {
+                if (episode.season != desiredSeason) continue
+                if (maxEpisodes != null && episode.number > maxEpisodes) continue
+                val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+                val key = Triple(episode.season, episode.number, audio)
+                if (key !in merged) {
+                    merged[key] =
+                        if (episode.audio == audio) episode else episode.copy(audio = audio)
+                }
+            }
+        }
+        val all = merged.values.toList()
+        val available = EpisodeFilter.available(all)
+        val activeAudio = EpisodeFilter.preferred(available, audioPreference)
+        val visible = EpisodeFilter.byAudio(all, activeAudio)
         val loading = loadingEpisodeSources.isNotEmpty()
-        val errors = orderedSources.mapNotNull { episodeErrors[it] }
+        val errors = variants.mapNotNull { episodeErrors[it] }
         val error =
             when {
                 visible.isEmpty() && !loading && s.selectedSource != null ->
@@ -308,15 +439,24 @@ class DetailViewModel(
                 episodes = visible,
                 episodesLoading = loading,
                 episodesError = error,
+                availableAudios = available,
+                selectedAudio = activeAudio,
             )
     }
 
     fun reloadEpisodes() {
         episodesBySource.clear()
         episodeErrors.clear()
+        loadingEpisodeSources.clear()
         val s = _state.value
-        val toLoad = s.sources.sortedBy { priorityIndex(it.source) }
-        _state.value = s.copy(episodes = emptyList(), episodesError = null)
+        val toLoad = orderedVariants()
+        _state.value =
+            s.copy(
+                episodes = emptyList(),
+                episodesError = null,
+                availableAudios = emptyList(),
+                selectedAudio = null,
+            )
         if (toLoad.isEmpty()) {
             _state.value = _state.value.copy(episodesLoading = false)
             return
@@ -324,27 +464,31 @@ class DetailViewModel(
         toLoad.forEach { loadEpisodesFor(it) }
     }
 
-    /** All known sources for an episode, highest official priority first. */
+    /** All known source variants for an episode of the same audio, priority first. */
     private fun episodeCandidates(episode: Episode): List<Episode> {
-        val orderedSources =
-            priorityOrder.filter { it in episodesBySource } +
-                episodesBySource.keys.filter { it !in priorityOrder }
-        return orderedSources
-            .mapNotNull { sourceName ->
-                episodesBySource[sourceName]?.firstOrNull {
-                    it.season == episode.season && it.number == episode.number
+        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        return orderedVariants()
+            .mapNotNull { variant ->
+                episodesBySource[variant]?.firstOrNull {
+                    it.season == episode.season &&
+                        it.number == episode.number &&
+                        (AudioTrack.normalize(it.audio) ?: AudioTrack.LEGENDADO) == audio
                 }
-            }.distinctBy { it.source }
+            }.distinctBy { it.source to it.url }
     }
 
     fun playEpisode(episode: Episode) {
         val s = _state.value
-        val source = preferredSource() ?: AnimeSource(episode.url, episode.source)
+        val source =
+            sourceForEpisode(episode)
+                ?: AnimeSource(episode.url, episode.source, audio = episode.audio)
         val media = s.media
         val episodes = s.episodes
         val index =
             episodes.indexOfFirst {
-                it.season == episode.season && it.number == episode.number
+                it.season == episode.season &&
+                    it.number == episode.number &&
+                    AudioTrack.normalize(it.audio) == AudioTrack.normalize(episode.audio)
             }
         val candidatesByEpisode =
             episodes.associate { ep ->
@@ -432,7 +576,7 @@ class DetailViewModel(
 
     fun downloadEpisode(episode: Episode) {
         val s = _state.value
-        val source = preferredSource() ?: return
+        val source = sourceForEpisode(episode) ?: return
         if (episode.number in s.downloading) return
         _state.value = s.copy(downloading = s.downloading + episode.number)
         val episodeSource = episode.source.ifBlank { source.source }
@@ -505,6 +649,7 @@ class DetailViewModel(
                 source = source.source,
                 animeUrl = source.url,
                 params = source.params,
+                audio = source.audio,
                 lastDownloadedEpisode = 0,
                 enabled = true,
             )
@@ -530,11 +675,17 @@ class DetailViewModel(
             orderedSources: List<String>,
             episodesBySource: Map<String, List<Episode>>,
         ): List<Episode> {
-            val merged = sortedMapOf<Pair<Int, Int>, Episode>(compareBy({ it.first }, { it.second }))
+            val merged =
+                sortedMapOf<Triple<Int, Int, String?>, Episode>(
+                    compareBy({ it.first }, { it.second }, { it.third ?: "" }),
+                )
             for (sourceName in orderedSources) {
                 val list = episodesBySource[sourceName] ?: continue
                 for (episode in list) {
-                    merged.putIfAbsent(episode.season to episode.number, episode)
+                    merged.putIfAbsent(
+                        Triple(episode.season, episode.number, AudioTrack.normalize(episode.audio)),
+                        episode,
+                    )
                 }
             }
             return merged.values.toList()

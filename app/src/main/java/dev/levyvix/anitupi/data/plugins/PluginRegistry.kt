@@ -2,6 +2,7 @@ package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
 import dev.levyvix.anitupi.data.model.AnimeSource
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
@@ -127,20 +128,28 @@ class AnimeRepository(
                 if (meta.title.isBlank() || !meta.url.startsWith("http")) continue
                 val key = TextUtils.normalizeTitleForDedup(meta.title)
                 if (key.isEmpty()) continue
-                merged.getOrPut(key) { mutableListOf() }.add(meta)
+                val enriched = meta.copy(audio = resolveAudio(meta))
+                merged.getOrPut(key) { mutableListOf() }.add(enriched)
                 if (key !in titles) titles[key] = meta.title
             }
         }
         return merged
             .map { (key, entries) ->
-                val dedup = entries.distinctBy { it.source to it.url }
+                val dedup = entries.distinctBy { Triple(it.source, it.url, it.audio) }
                 SearchHit(
                     title = titles[key] ?: entries.first().title,
                     normalizedTitle = key,
-                    sources = dedup.map { AnimeSource(it.url, it.source, it.params) },
+                    sources = dedup.map { AnimeSource(it.url, it.source, it.params, it.audio) },
                 )
             }.sortedByDescending { SearchRanking.rank(query, it.title) }
     }
+
+    private fun resolveAudio(meta: AnimeMetadata): String =
+        AudioTrack.normalize(meta.audio)
+            ?: AudioTrack.normalize(meta.params["audio"])
+            ?: AudioTrack.detect(meta.title)
+            ?: AudioTrack.detect(meta.url)
+            ?: AudioTrack.LEGENDADO
 
     suspend fun episodes(
         meta: AnimeMetadata,
@@ -150,10 +159,17 @@ class AnimeRepository(
             val plugin =
                 registry.byName(meta.source)
                     ?: return@coroutineScope emptyList()
+            val audio = resolveAudio(meta)
+            val pluginParams =
+                if (meta.params["audio"].isNullOrBlank()) {
+                    meta.params + ("audio" to audio)
+                } else {
+                    meta.params
+                }
             val batches =
                 timed(20_000) {
                     try {
-                        plugin.searchEpisodes(meta.title, meta.url, meta.params)
+                        plugin.searchEpisodes(meta.title, meta.url, pluginParams)
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -162,6 +178,7 @@ class AnimeRepository(
                 batches,
                 meta.source,
                 fallbackSeason ?: TextUtils.seasonNumber(meta.title),
+                fallbackAudio = audio,
             )
         }
 
@@ -171,9 +188,16 @@ class AnimeRepository(
         animeUrl: String,
         params: Map<String, String> = emptyMap(),
         fallbackSeason: Int? = null,
+        audio: String? = null,
     ): List<Episode> =
         episodes(
-            AnimeMetadata(title = animeTitle, url = animeUrl, source = source, params = params),
+            AnimeMetadata(
+                title = animeTitle,
+                url = animeUrl,
+                source = source,
+                params = params,
+                audio = audio,
+            ),
             fallbackSeason,
         )
 
@@ -208,10 +232,12 @@ class AnimeRepository(
             batches: List<ScrapedEpisodes>,
             source: String,
             fallbackSeason: Int = 1,
+            fallbackAudio: String? = null,
         ): List<Episode> {
-            val result = LinkedHashMap<Pair<Int, Int>, Episode>()
+            val result = LinkedHashMap<Triple<Int, Int, String?>, Episode>()
             for (batch in batches) {
                 if (batch.source.isBlank()) continue
+                val audio = AudioTrack.normalize(batch.audio) ?: AudioTrack.normalize(fallbackAudio)
                 val size = minOf(batch.titles.size, batch.urls.size)
                 for (i in 0 until size) {
                     val title = batch.titles[i]
@@ -225,7 +251,7 @@ class AnimeRepository(
                             titleSeason > 1 -> titleSeason
                             else -> fallbackSeason.coerceAtLeast(1)
                         }
-                    val key = season to number
+                    val key = Triple(season, number, audio)
                     if (key !in result) {
                         result[key] =
                             Episode(
@@ -234,6 +260,7 @@ class AnimeRepository(
                                 url = url,
                                 source = source.ifBlank { batch.source },
                                 season = season,
+                                audio = audio,
                             )
                     }
                 }

@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.net.Http
@@ -108,11 +109,22 @@ class AnRollPlugin : ScraperPlugin {
                     } else {
                         a.text().trim()
                     }
+                val rawTitle = title
                 title = titleDubHdRegex.replace(title, "").trim()
                 title = titleYearRegex.replace(title, "").trim()
                 title = titleLegRegex.replace(title, "").trim()
+                val audio =
+                    AudioTrack.detect(rawTitle)
+                        ?: AudioTrack.detect(href)
+                        ?: when {
+                            rawTitle.startsWith("DUB", ignoreCase = true) -> AudioTrack.DUBLADO
+                            rawTitle.startsWith("LEG", ignoreCase = true) -> AudioTrack.LEGENDADO
+                            else -> AudioTrack.LEGENDADO
+                        }
                 if (title.isNotEmpty() && href.isNotEmpty()) {
-                    results.add(AnimeMetadata(title = title, url = href, source = name))
+                    results.add(
+                        AnimeMetadata(title = title, url = href, source = name, audio = audio),
+                    )
                 }
             }
         } catch (_: Exception) {

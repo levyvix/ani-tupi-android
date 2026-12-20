@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.net.Http
@@ -194,7 +195,16 @@ class OtakulogiaPlugin : ScraperPlugin {
         val tid = tidText.toIntOrNull() ?: return null
 
         val seasonName = jsonStringOrEmpty(seasonData["name"]).trim()
-        val language = languageOf(seasonName)
+        val audioType = jsonStringOrEmpty(seasonData["audioType"]).trim()
+        val language =
+            languageOf(seasonName).ifEmpty {
+                when (AudioTrack.normalize(audioType)) {
+                    AudioTrack.DUBLADO -> "Dublado"
+                    AudioTrack.LEGENDADO -> "Legendado"
+                    else -> ""
+                }
+            }
+        val audio = AudioTrack.normalize(audioType) ?: AudioTrack.detect(language)
         val season = effectiveSeason(seasonName)
         val displayTitle =
             if (season == null) {
@@ -217,11 +227,13 @@ class OtakulogiaPlugin : ScraperPlugin {
         params["slug"] = slug
         params["tid"] = tid.toString()
         if (season != null && season != 0) params["season"] = season.toString()
+        if (audio != null) params["audio"] = audio
         return AnimeMetadata(
             title = displayTitle,
             url = "$baseUrl/anime/$slug",
             source = name,
             params = params,
+            audio = audio,
         )
     }
 
@@ -443,10 +455,15 @@ class OtakulogiaPlugin : ScraperPlugin {
         }
     }
 
+    private fun seasonAudio(season: JsonObject): String? =
+        AudioTrack.normalize(jsonStringOrEmpty(season["audioType"]))
+            ?: AudioTrack.detect(jsonStringOrEmpty(season["name"]))
+
     private fun pickTemporada(
         cid: String,
         requestedSeason: Int?,
-    ): Pair<Int?, Int> {
+        requestedAudio: String?,
+    ): Pair<Int?, Int>? {
         val data =
             gql(
                 animeSeasonsQuery,
@@ -462,6 +479,13 @@ class OtakulogiaPlugin : ScraperPlugin {
                     tid != null && tid !is JsonNull
                 }.orEmpty()
         if (candidates.isEmpty()) return Pair(null, 1)
+        val pool =
+            if (requestedAudio != null) {
+                candidates.filter { seasonAudio(it) == requestedAudio }
+            } else {
+                candidates
+            }
+        if (pool.isEmpty()) return null
 
         fun seasonOf(season: JsonObject): Int {
             val parsed = effectiveSeason(jsonStringOrEmpty(season["name"]))
@@ -469,14 +493,14 @@ class OtakulogiaPlugin : ScraperPlugin {
         }
 
         if (requestedSeason != null) {
-            for (season in candidates) {
+            for (season in pool) {
                 if (seasonOf(season) == requestedSeason) {
                     val tid = jsonText(season["upstreamTid"])!!.toInt()
                     return Pair(tid, requestedSeason)
                 }
             }
         }
-        val first = candidates.first()
+        val first = pool.first()
         val tid = jsonText(first["upstreamTid"])!!.toInt()
         return Pair(tid, seasonOf(first))
     }
@@ -519,19 +543,21 @@ class OtakulogiaPlugin : ScraperPlugin {
         return try {
             var requestedSeason: Int? = null
             var tidParam: Int? = null
+            var requestedAudio: String? = null
             if (params != null) {
                 val seasonRaw = params["season"]
                 if (!seasonRaw.isNullOrEmpty()) requestedSeason = seasonRaw.toInt()
                 val tidRaw = params["tid"]
                 if (tidRaw != null) tidParam = tidRaw.toInt()
+                requestedAudio = AudioTrack.normalize(params["audio"])
             }
             val (tid, season) =
                 if (tidParam != null) {
                     Pair(tidParam, requestedSeason ?: 1)
                 } else {
-                    pickTemporada(cid, requestedSeason)
+                    pickTemporada(cid, requestedSeason, requestedAudio) ?: return emptyList()
                 }
-            fetchCatalogEpisodes(cid, tid, season)
+            fetchCatalogEpisodes(cid, tid, season, requestedAudio)
         } catch (_: Exception) {
             emptyList()
         }
@@ -541,6 +567,7 @@ class OtakulogiaPlugin : ScraperPlugin {
         cid: String,
         tid: Int?,
         season: Int,
+        audio: String? = null,
     ): List<ScrapedEpisodes> {
         val variables =
             buildJsonObject {
@@ -572,6 +599,7 @@ class OtakulogiaPlugin : ScraperPlugin {
                 urls = ordered.map { it.value },
                 source = name,
                 season = season,
+                audio = AudioTrack.normalize(audio),
             ),
         )
     }
