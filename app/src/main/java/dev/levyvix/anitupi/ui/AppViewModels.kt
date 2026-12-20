@@ -565,6 +565,24 @@ class SettingsViewModel(
         container.settings.update { it.copy(theme = theme) }
     }
 
+    fun setAutoNext(enabled: Boolean) {
+        container.settings.update { it.copy(autoNext = enabled) }
+    }
+
+    fun setDefaultPlaybackSpeed(speed: Float) {
+        val coerced = speed.coerceIn(PlayerViewModel.MIN_SPEED, PlayerViewModel.MAX_SPEED)
+        container.settings.update { it.copy(defaultPlaybackSpeed = coerced) }
+    }
+
+    fun setPlayerOrientation(orientation: String) {
+        if (orientation !in listOf("auto", "portrait", "landscape")) return
+        container.settings.update { it.copy(playerOrientation = orientation) }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        container.settings.update { it.copy(keepScreenOn = enabled) }
+    }
+
     fun togglePlugin(
         name: String,
         enabled: Boolean,

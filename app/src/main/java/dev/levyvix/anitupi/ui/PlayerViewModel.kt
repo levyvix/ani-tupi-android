@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
+import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PlayerSource
@@ -47,6 +48,7 @@ class PlayerViewModel(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    val settings: StateFlow<AppSettings> = container.settings.state
 
     private var loadJob: Job? = null
     private var lastKnownPositionMs = 0L
@@ -64,7 +66,10 @@ class PlayerViewModel(
 
     private fun start(request: PlaybackRequest) {
         val index = request.startIndex.coerceIn(0, (request.episodes.size - 1).coerceAtLeast(0))
-        _state.value = State(request = request, episodeIndex = index)
+        val defaultSpeed =
+            container.settings.state.value.defaultPlaybackSpeed
+                .coerceIn(MIN_SPEED, MAX_SPEED)
+        _state.value = State(request = request, episodeIndex = index, playbackSpeed = defaultSpeed)
         loadCurrent()
     }
 
@@ -264,7 +269,11 @@ class PlayerViewModel(
         val request = s.request ?: return
         val episode = s.episode ?: return
         markWatchedIfNeeded(request, episode)
-        nextEpisode()
+        if (container.settings.state.value.autoNext) {
+            nextEpisode()
+        } else {
+            _state.value = s.copy(notice = "Episódio finalizado")
+        }
     }
 
     fun retry() = loadCurrent(resumeOverrideMs = lastKnownPositionMs)
