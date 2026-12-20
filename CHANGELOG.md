@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/levyvix/ani-tupi-android/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### Features
+
+* adiciona opções de reprodução nos ajustes ([#29](https://github.com/levyvix/ani-tupi-android/issues/29)) ([a8f2ff1](https://github.com/levyvix/ani-tupi-android/commit/a8f2ff16b3e77e7448d1d2a30bf796ddc167afa5))
+
+
+### Bug Fixes
+
+* corrige tela preta ao avançar para o próximo episódio ([#27](https://github.com/levyvix/ani-tupi-android/issues/27)) ([0205430](https://github.com/levyvix/ani-tupi-android/commit/0205430b3f79db6f57bd729959f1cdb8211754b5))
+* reproduz mídia baixada ao abrir episódio pela página do anime ([#30](https://github.com/levyvix/ani-tupi-android/issues/30)) ([b911426](https://github.com/levyvix/ani-tupi-android/commit/b9114266487dba8c41499aed66356405804cdf97))
+
 ## [0.6.0](https://github.com/levyvix/ani-tupi-android/compare/v0.5.1...v0.6.0) (2026-12-20)
 
 
