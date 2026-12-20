@@ -118,6 +118,7 @@ fun PlayerScreen(
     onOpenAnime: (Int) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val colors = LocalAniColors.current
     val context = LocalContext.current
     val view = LocalView.current
@@ -148,6 +149,12 @@ fun PlayerScreen(
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        activity?.requestedOrientation =
+            when (settings.playerOrientation) {
+                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
             controller?.apply {
@@ -313,7 +320,11 @@ fun PlayerScreen(
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         activity.requestedOrientation =
             if (landscape) {
-                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (settings.playerOrientation == "portrait") {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             } else {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
@@ -337,7 +348,7 @@ fun PlayerScreen(
                         )
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    keepScreenOn = true
+                    keepScreenOn = settings.keepScreenOn
                     setKeepContentOnPlayerReset(true)
                     setEnableComposeSurfaceSyncWorkaround(true)
                     setBackgroundColor(android.graphics.Color.BLACK)
@@ -346,6 +357,9 @@ fun PlayerScreen(
             },
             update = { playerView ->
                 if (playerView.player !== player) playerView.player = player
+                if (playerView.keepScreenOn != settings.keepScreenOn) {
+                    playerView.keepScreenOn = settings.keepScreenOn
+                }
             },
         )
 
@@ -738,6 +752,7 @@ fun PlayerScreen(
                                     saveCurrentPosition()
                                     player.pause()
                                 } else {
+                                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
                                     player.play()
                                 }
                                 bumpControls()

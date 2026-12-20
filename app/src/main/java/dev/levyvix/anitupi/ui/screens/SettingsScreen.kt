@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.update.UpdateState
+import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
 import dev.levyvix.anitupi.ui.components.DividerLine
 import dev.levyvix.anitupi.ui.components.HairlineCard
@@ -126,6 +128,152 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+        }
+
+        item {
+            SectionHeader("Reprodução")
+            HairlineCard(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Avançar automaticamente",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                            )
+                            Text(
+                                "Inicia o próximo episódio quando o atual termina",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Switch(
+                            checked = settings.autoNext,
+                            onCheckedChange = viewModel::setAutoNext,
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.accent,
+                                    uncheckedThumbColor = colors.textWeak,
+                                    uncheckedTrackColor = colors.surfaceRaised,
+                                    uncheckedBorderColor = colors.borderStrong,
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DividerLine()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Velocidade padrão",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                    )
+                    Text(
+                        "Usada ao abrir qualquer episódio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textWeak,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
+                            val active = settings.defaultPlaybackSpeed == speed
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(if (active) colors.accent else colors.surfaceRaised)
+                                    .border(
+                                        1.dp,
+                                        if (active) colors.accent else colors.border,
+                                        RoundedCornerShape(Dimens.smallRadius),
+                                    ).clickable { viewModel.setDefaultPlaybackSpeed(speed) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    formatSpeedOption(speed),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) colors.onAccent else colors.textWeak,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DividerLine()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Orientação do player",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                    )
+                    Text(
+                        "Ao abrir um vídeo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textWeak,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf(
+                            "auto" to "Automática",
+                            "portrait" to "Retrato",
+                            "landscape" to "Paisagem",
+                        ).forEach { (value, label) ->
+                            val active = settings.playerOrientation == value
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(if (active) colors.accent else colors.surfaceRaised)
+                                    .border(
+                                        1.dp,
+                                        if (active) colors.accent else colors.border,
+                                        RoundedCornerShape(Dimens.smallRadius),
+                                    ).clickable { viewModel.setPlayerOrientation(value) }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) colors.onAccent else colors.textWeak,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DividerLine()
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Manter tela ligada",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                            )
+                            Text(
+                                "Evita que a tela apague durante a reprodução",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Switch(
+                            checked = settings.keepScreenOn,
+                            onCheckedChange = viewModel::setKeepScreenOn,
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.accent,
+                                    uncheckedThumbColor = colors.textWeak,
+                                    uncheckedTrackColor = colors.surfaceRaised,
+                                    uncheckedBorderColor = colors.borderStrong,
+                                ),
+                        )
                     }
                 }
             }
@@ -473,6 +621,11 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             }
         }
     }
+}
+
+private fun formatSpeedOption(speed: Float): String {
+    val value = if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
+    return "${value}x"
 }
 
 private fun cleanReleaseNotes(notes: String): String =
