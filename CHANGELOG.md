@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/levyvix/ani-tupi-android/compare/v0.12.0...v0.12.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* considera áudio ao reutilizar episódio baixado ([#51](https://github.com/levyvix/ani-tupi-android/issues/51)) ([7523563](https://github.com/levyvix/ani-tupi-android/commit/7523563cf678eb31cb692073f2de1a8ce6db5a4c))
+
 ## [0.12.0](https://github.com/levyvix/ani-tupi-android/compare/v0.11.0...v0.12.0) (2026-12-20)
 
 
