@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0](https://github.com/levyvix/ani-tupi-android/compare/v0.9.0...v0.10.0) (2026-12-20)
+
+
+### Features
+
+* adiciona modo anônimo que não salva histórico ([#39](https://github.com/levyvix/ani-tupi-android/issues/39)) ([b478aca](https://github.com/levyvix/ani-tupi-android/commit/b478acadb196425e5360484682f37b4fa8cf81fd))
+* adiciona timer de sono ao player ([#40](https://github.com/levyvix/ani-tupi-android/issues/40)) ([9e966ec](https://github.com/levyvix/ani-tupi-android/commit/9e966ec37bcf45becc916d04962cb396afcedb84))
+* permite ordenar a biblioteca ([#42](https://github.com/levyvix/ani-tupi-android/issues/42)) ([8a6a144](https://github.com/levyvix/ani-tupi-android/commit/8a6a144e87e74cfc307a387eabdf74bb7ba35258))
+* permite tentar novamente downloads que falharam ([#41](https://github.com/levyvix/ani-tupi-android/issues/41)) ([2b60b6d](https://github.com/levyvix/ani-tupi-android/commit/2b60b6d163e9cbdd5cb405e88456220b5b48d3e6))
+
 ## [0.9.0](https://github.com/levyvix/ani-tupi-android/compare/v0.8.0...v0.9.0) (2026-12-20)
 
 
