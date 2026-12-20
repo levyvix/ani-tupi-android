@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -60,8 +62,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +98,7 @@ import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
+import dev.levyvix.anitupi.playback.SleepTimer
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.components.HairlineCard
 import dev.levyvix.anitupi.ui.components.PrimaryButton
@@ -135,6 +140,9 @@ fun PlayerScreen(
     var durationMs by remember { mutableStateOf(0L) }
     var scrubPosition by remember { mutableStateOf<Float?>(null) }
     var pendingResumeMs by remember { mutableStateOf(0L) }
+    var sleepDeadlineMs by rememberSaveable { mutableLongStateOf(0L) }
+    var sleepRemainingMs by remember { mutableStateOf(0L) }
+    var showSleepDialog by remember { mutableStateOf(false) }
 
     fun bumpControls() {
         controlsVisible = true
@@ -177,8 +185,16 @@ fun PlayerScreen(
     }
 
     // Auto-hide the overlay controls a few seconds after the last interaction while playing.
-    LaunchedEffect(controlsVisible, interactionTick, isPlaying, showSpeedMenu, showEpisodes, state.error) {
-        if (controlsVisible && !showSpeedMenu && !showEpisodes && state.error == null) {
+    LaunchedEffect(
+        controlsVisible,
+        interactionTick,
+        isPlaying,
+        showSpeedMenu,
+        showEpisodes,
+        showSleepDialog,
+        state.error,
+    ) {
+        if (controlsVisible && !showSpeedMenu && !showEpisodes && !showSleepDialog && state.error == null) {
             delay(3500)
             if (isPlaying) controlsVisible = false
         }
@@ -279,6 +295,29 @@ fun PlayerScreen(
 
     LaunchedEffect(player, state.playbackSpeed) {
         player.setPlaybackSpeed(state.playbackSpeed)
+    }
+
+    // Sleep timer runs at screen level so hiding the overlay controls never cancels it.
+    LaunchedEffect(sleepDeadlineMs) {
+        val deadline = sleepDeadlineMs
+        if (deadline <= 0L) {
+            sleepRemainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            val remaining = SleepTimer.remainingMs(deadline, SystemClock.elapsedRealtime())
+            sleepRemainingMs = remaining
+            if (remaining <= 0L) {
+                if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+                    player.pause()
+                }
+                viewModel.showNotice("Timer de sono encerrado")
+                bumpControls()
+                sleepDeadlineMs = 0L
+                break
+            }
+            delay(1000)
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -504,6 +543,21 @@ fun PlayerScreen(
                             )
                         }
                     }
+                    if (sleepDeadlineMs > 0L) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(Dimens.smallRadius))
+                                .background(Color(0x33FFFFFF))
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                "Timer ${SleepTimer.formatRemaining(sleepRemainingMs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Box {
                         Box(
                             Modifier
@@ -548,6 +602,14 @@ fun PlayerScreen(
                         }
                     }
                     Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = {
+                            showSleepDialog = true
+                            bumpControls()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Timer, "Timer de sono", tint = Color.White)
+                    }
                     IconButton(
                         onClick = { toggleFullscreen() },
                     ) {
@@ -907,6 +969,79 @@ fun PlayerScreen(
                 TextButton(
                     onClick = {
                         showEpisodes = false
+                        bumpControls()
+                    },
+                ) {
+                    Text("Fechar", color = colors.accent)
+                }
+            },
+        )
+    }
+
+    if (showSleepDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSleepDialog = false
+                bumpControls()
+            },
+            containerColor = colors.surface,
+            title = {
+                Text("Timer de sono", color = colors.text)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (sleepDeadlineMs > 0L) {
+                            "Pausa automática em ${SleepTimer.formatRemaining(sleepRemainingMs)}."
+                        } else {
+                            "Pausar a reprodução automaticamente depois de:"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textWeak,
+                    )
+                    SleepTimer.OPTIONS_MINUTES.forEach { minutes ->
+                        val shape = RoundedCornerShape(Dimens.smallRadius)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.border, shape)
+                                .clickable {
+                                    sleepDeadlineMs =
+                                        SleepTimer.deadlineFromNow(SystemClock.elapsedRealtime(), minutes)
+                                    showSleepDialog = false
+                                    bumpControls()
+                                }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                SleepTimer.label(minutes),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text,
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                if (sleepDeadlineMs > 0L) {
+                    TextButton(
+                        onClick = {
+                            sleepDeadlineMs = 0L
+                            showSleepDialog = false
+                            viewModel.showNotice("Timer de sono cancelado")
+                            bumpControls()
+                        },
+                    ) {
+                        Text("Cancelar timer", color = colors.textWeak)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSleepDialog = false
                         bumpControls()
                     },
                 ) {
