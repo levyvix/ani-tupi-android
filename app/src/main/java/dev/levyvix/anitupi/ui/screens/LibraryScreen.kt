@@ -64,6 +64,8 @@ import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.LibraryFilter
+import dev.levyvix.anitupi.data.model.LibrarySort
+import dev.levyvix.anitupi.data.model.LibrarySortMode
 import dev.levyvix.anitupi.ui.AniListAuthActivity
 import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -116,6 +118,8 @@ fun LibraryScreen(
     var showTokenDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AlListEntry?>(null) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
+    var sortModeName by rememberSaveable { mutableStateOf(LibrarySortMode.DEFAULT.name) }
+    val sortMode = LibrarySortMode.entries.firstOrNull { it.name == sortModeName } ?: LibrarySortMode.DEFAULT
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -292,6 +296,11 @@ fun LibraryScreen(
                         query = filterQuery,
                         onQueryChange = { filterQuery = it },
                     )
+                    Spacer(Modifier.height(8.dp))
+                    LibrarySortChips(
+                        selected = sortMode,
+                        onSelect = { sortModeName = it.name },
+                    )
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -308,7 +317,8 @@ fun LibraryScreen(
                 }
             } else {
                 val allEntries = lists[selected].orEmpty()
-                val entries = LibraryFilter.filter(allEntries, filterQuery)
+                val filtered = LibraryFilter.filter(allEntries, filterQuery)
+                val entries = LibrarySort.sort(filtered, sortMode)
                 when {
                     allEntries.isEmpty() -> {
                         item {
@@ -486,6 +496,45 @@ private fun LibraryFilterField(
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(Icons.Rounded.Close, "Limpar filtro", tint = colors.textWeak, modifier = Modifier.size(18.dp))
                 }
+            }
+        }
+    }
+}
+
+private fun sortModeLabel(mode: LibrarySortMode): String =
+    when (mode) {
+        LibrarySortMode.DEFAULT -> "Padrão"
+        LibrarySortMode.TITLE -> "A-Z"
+        LibrarySortMode.PROGRESS -> "Progresso"
+        LibrarySortMode.SCORE -> "Nota"
+        LibrarySortMode.UPDATED -> "Recentes"
+    }
+
+@Composable
+private fun LibrarySortChips(
+    selected: LibrarySortMode,
+    onSelect: (LibrarySortMode) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        LibrarySortMode.entries.forEach { mode ->
+            val active = selected == mode
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                    .background(if (active) colors.accent else colors.surface)
+                    .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(Dimens.smallRadius))
+                    .clickable { onSelect(mode) }
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    sortModeLabel(mode),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) colors.onAccent else colors.textWeak,
+                )
             }
         }
     }
