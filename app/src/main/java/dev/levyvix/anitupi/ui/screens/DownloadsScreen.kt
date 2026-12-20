@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -219,7 +220,11 @@ fun DownloadsScreen(
                         expanded = expandedGroups.contains(groupKey),
                         onToggle = { toggleGroup(groupKey) },
                     ) { row ->
-                        ActiveGroupRow(row = row, onRemove = { viewModel.remove(row.id) })
+                        ActiveGroupRow(
+                            row = row,
+                            onRemove = { viewModel.remove(row.id) },
+                            onRetry = { viewModel.retry(row.id) },
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -583,6 +588,7 @@ private fun DownloadGroupCard(
 private fun ActiveGroupRow(
     row: DownloadsViewModel.Row,
     onRemove: () -> Unit,
+    onRetry: (() -> Unit)? = null,
 ) {
     val colors = LocalAniColors.current
     val total = row.contentLength
@@ -616,6 +622,11 @@ private fun ActiveGroupRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (row.state == Download.STATE_FAILED) colors.danger else colors.textWeak,
                 )
+            }
+            if (onRetry != null && row.state == Download.STATE_FAILED) {
+                IconButton(onClick = onRetry, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.Refresh, "Tentar novamente", tint = colors.accent, modifier = Modifier.size(21.dp))
+                }
             }
             IconButton(onClick = onRemove) {
                 Icon(Icons.Rounded.DeleteOutline, "Remover download", tint = colors.textWeak, modifier = Modifier.size(19.dp))
