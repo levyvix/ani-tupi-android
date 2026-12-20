@@ -492,6 +492,21 @@ class DownloadsViewModel(
         Downloads.remove(getApplication(), id)
     }
 
+    fun retry(id: String) {
+        viewModelScope.launch {
+            val retried =
+                withContext(Dispatchers.IO) {
+                    runCatching { Downloads.retry(getApplication(), id) }.getOrDefault(false)
+                }
+            if (retried) {
+                _message.value = "Tentando novamente…"
+                refresh()
+            } else {
+                _message.value = "Não foi possível repetir o download"
+            }
+        }
+    }
+
     fun clearCompleted() {
         viewModelScope.launch {
             val ids = watchedCompletedIds(_rows.value, container.history.state.value)

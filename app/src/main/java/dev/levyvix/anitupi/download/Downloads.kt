@@ -210,6 +210,33 @@ object Downloads {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
+    fun canRetry(state: Int): Boolean = state == Download.STATE_FAILED
+
+    /**
+     * Re-enqueues a failed download with the same id and request, preserving metadata and cache keys.
+     * Returns false when the download does not exist or is not failed.
+     */
+    fun retry(
+        context: Context,
+        id: String,
+    ): Boolean {
+        val app = context.applicationContext
+        val manager = manager(app)
+        val download =
+            runCatching {
+                manager.downloadIndex.getDownload(id)
+            }.getOrNull() ?: return false
+        if (!canRetry(download.state)) return false
+        return runCatching {
+            DownloadService.sendAddDownload(
+                app,
+                AniTupiDownloadService::class.java,
+                download.request,
+                true,
+            )
+        }.isSuccess
+    }
+
     fun remove(
         context: Context,
         id: String,
