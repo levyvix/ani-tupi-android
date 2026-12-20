@@ -506,7 +506,7 @@ private fun HeroHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             val alt =
-                media?.title?.native?.takeIf { it.isNotBlank() && it != mainTitle }
+                media?.title?.romaji?.takeIf { it.isNotBlank() && it != mainTitle }
             if (alt != null) {
                 Spacer(Modifier.height(3.dp))
                 Text(
