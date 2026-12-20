@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/levyvix/ani-tupi-android/compare/v0.12.1...v0.12.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* reduz menções à fonte nos downloads e no player ([#54](https://github.com/levyvix/ani-tupi-android/issues/54)) ([1a7c3d7](https://github.com/levyvix/ani-tupi-android/commit/1a7c3d778440f476a59f45ae40668e6cc4d8a664))
+
 ## [0.12.1](https://github.com/levyvix/ani-tupi-android/compare/v0.12.0...v0.12.1) (2026-12-20)
 
 
