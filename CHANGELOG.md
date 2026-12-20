@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0](https://github.com/levyvix/ani-tupi-android/compare/v0.8.0...v0.9.0) (2026-12-20)
+
+
+### Features
+
+* adiciona filtro por título na biblioteca ([#37](https://github.com/levyvix/ani-tupi-android/issues/37)) ([7ffec5d](https://github.com/levyvix/ani-tupi-android/commit/7ffec5d062f82811a78785481cfd3c65bbcf7675))
+* adiciona tela de histórico completo ([#35](https://github.com/levyvix/ani-tupi-android/issues/35)) ([d92eff1](https://github.com/levyvix/ani-tupi-android/commit/d92eff1a9d65d97d36b94814bafe3df0c36d7c25))
+* guarda buscas recentes na tela de busca ([#34](https://github.com/levyvix/ani-tupi-android/issues/34)) ([58282bc](https://github.com/levyvix/ani-tupi-android/commit/58282bc30e5d7df74cb6442a6b302f8c115e987e))
+* permite configurar o pulo de abertura do player ([#36](https://github.com/levyvix/ani-tupi-android/issues/36)) ([6f45637](https://github.com/levyvix/ani-tupi-android/commit/6f4563711d82e6087e4941e3d57b7c0b0f4ad15a))
+
 ## [0.8.0](https://github.com/levyvix/ani-tupi-android/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
