@@ -10,6 +10,7 @@ import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +107,24 @@ class PlayerViewModel(
                         listOf(PlayerSource(episode.url))
                     } else {
                         withContext(Dispatchers.IO) {
+                            val offline =
+                                Downloads.findCompletedEpisode(
+                                    context = getApplication(),
+                                    source = request.source,
+                                    animeTitle = request.animeTitle,
+                                    animeUrl = request.animeUrl,
+                                    anilistId = request.anilistId,
+                                    episodeNumber = episode.number,
+                                )
+                            if (offline != null) {
+                                return@withContext listOf(
+                                    PlayerSource(
+                                        url = offline.url,
+                                        headers = offline.headers,
+                                        mimeType = offline.mimeType,
+                                    ),
+                                )
+                            }
                             val key = "${episode.season}-${episode.number}"
                             val candidates =
                                 request.episodeCandidates[key]?.takeIf { it.isNotEmpty() }

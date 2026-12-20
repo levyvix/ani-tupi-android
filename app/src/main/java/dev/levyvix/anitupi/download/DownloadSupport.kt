@@ -34,6 +34,13 @@ data class DownloadMeta(
     val headers: Map<String, String> = emptyMap(),
 )
 
+/** Cached media for a completed download, ready to be played through the shared cache. */
+data class OfflineMedia(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val mimeType: String? = null,
+)
+
 @OptIn(UnstableApi::class)
 class HeaderDownloaderFactory(
     private val context: Context,
