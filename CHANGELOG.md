@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/levyvix/ani-tupi-android/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* agrupa downloads por título na aba Downloads ([#31](https://github.com/levyvix/ani-tupi-android/issues/31)) ([a42e0b2](https://github.com/levyvix/ani-tupi-android/commit/a42e0b295e7418584504c3e1e80a6dbf9402b189))
+* limpa apenas downloads de episódios já assistidos ([#33](https://github.com/levyvix/ani-tupi-android/issues/33)) ([119561c](https://github.com/levyvix/ani-tupi-android/commit/119561c75d7403802ccdb7814773307585cae38b))
+
 ## [0.7.0](https://github.com/levyvix/ani-tupi-android/compare/v0.6.0...v0.7.0) (2026-12-20)
 
 
