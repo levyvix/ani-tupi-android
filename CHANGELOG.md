@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/levyvix/ani-tupi-android/compare/v0.10.0...v0.11.0) (2026-12-20)
+
+
+### Features
+
+* adiciona leitor de mangás online via MangaDex ([#44](https://github.com/levyvix/ani-tupi-android/issues/44)) ([0f03142](https://github.com/levyvix/ani-tupi-android/commit/0f0314238a853d1cc870629c89186d5385adb97e))
+* adiciona opção de baixar somente no Wi-Fi ([#45](https://github.com/levyvix/ani-tupi-android/issues/45)) ([0605bd7](https://github.com/levyvix/ani-tupi-android/commit/0605bd7908abbd10179fff0773b7436157ae7617))
+* permite filtrar resultados de busca por fonte ([#46](https://github.com/levyvix/ani-tupi-android/issues/46)) ([93802e6](https://github.com/levyvix/ani-tupi-android/commit/93802e6eb97b1bed19a689b9ba4eb66e216e08e3))
+
 ## [0.10.0](https://github.com/levyvix/ani-tupi-android/compare/v0.9.0...v0.10.0) (2026-12-20)
 
 
