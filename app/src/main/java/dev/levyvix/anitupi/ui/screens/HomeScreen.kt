@@ -61,6 +61,7 @@ fun HomeScreen(
     onOpenAnime: (Int) -> Unit,
     onContinueWatching: (HistoryEntry) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -194,7 +195,7 @@ fun HomeScreen(
                 SectionHeader(
                     title = "Continuar assistindo",
                     actionLabel = "Histórico",
-                    onAction = { continueEntries.firstOrNull()?.let(onContinueWatching) },
+                    onAction = onOpenHistory,
                 )
             }
             item {
