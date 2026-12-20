@@ -48,6 +48,23 @@ object PlaybackProgress {
     fun isCompleted(entry: HistoryEntry): Boolean =
         entry.totalEpisodes > 0 && (entry.watchedEpisodes.maxOrNull() ?: 0) >= entry.totalEpisodes
 
+    /** True when the episode was marked watched or its saved position reached the watched threshold. */
+    fun isEpisodeWatched(
+        entry: HistoryEntry,
+        episodeNumber: Int,
+    ): Boolean {
+        if (episodeNumber <= 0) return false
+        if (episodeNumber in entry.watchedEpisodes) return true
+        val keys = entry.episodeDurationsMs.keys + entry.episodePositionsMs.keys
+        return keys.any { key ->
+            key.substringAfterLast('-').toIntOrNull() == episodeNumber &&
+                shouldMarkWatched(
+                    entry.episodePositionsMs[key] ?: 0L,
+                    entry.episodeDurationsMs[key] ?: 0L,
+                )
+        }
+    }
+
     /** Playback progress inside the episode suggested for "continuar assistindo". */
     fun episodeProgress(
         entry: HistoryEntry,

@@ -176,7 +176,7 @@ object Downloads {
         )
     }
 
-    private fun matchesDownloadedAnime(
+    internal fun matchesDownloadedAnime(
         meta: DownloadMeta,
         animeTitle: String,
         animeUrl: String,

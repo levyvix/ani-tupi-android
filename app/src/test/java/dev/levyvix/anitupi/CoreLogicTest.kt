@@ -692,6 +692,83 @@ class CoreLogicTest {
     }
 
     @Test
+    fun identifiesWatchedEpisodesAtSeventyPercent() {
+        val base = HistoryEntry(animeTitle = "Teste", animeUrl = "https://example.com/a", source = "teste")
+        assertFalse(PlaybackProgress.isEpisodeWatched(base, 1))
+        assertTrue(PlaybackProgress.isEpisodeWatched(base.copy(watchedEpisodes = listOf(2)), 2))
+        val withProgress =
+            base.copy(
+                episodePositionsMs = mapOf("1-3" to 70_000L, "1-4" to 69_999L),
+                episodeDurationsMs = mapOf("1-3" to 100_000L, "1-4" to 100_000L),
+            )
+        assertTrue(PlaybackProgress.isEpisodeWatched(withProgress, 3))
+        assertFalse(PlaybackProgress.isEpisodeWatched(withProgress, 4))
+        assertFalse(
+            PlaybackProgress.isEpisodeWatched(
+                base.copy(episodePositionsMs = mapOf("1-5" to 80_000L)),
+                5,
+            ),
+        )
+        assertFalse(PlaybackProgress.isEpisodeWatched(base, 0))
+    }
+
+    @Test
+    fun clearsOnlyWatchedCompletedDownloads() {
+        fun meta(
+            title: String,
+            episode: Int,
+        ) = DownloadMeta(
+            animeTitle = title,
+            animeUrl = "https://example.com/$title",
+            episodeNumber = episode,
+            source = "teste",
+        )
+
+        fun row(
+            id: String,
+            title: String,
+            episode: Int,
+            state: Int = Download.STATE_COMPLETED,
+        ) = DownloadsViewModel.Row(
+            id = id,
+            meta = meta(title, episode),
+            state = state,
+            bytesDownloaded = 1L,
+            contentLength = 1L,
+            uri = "https://example.com/$id",
+        )
+
+        val history =
+            listOf(
+                HistoryEntry(
+                    animeTitle = "Anime A",
+                    animeUrl = "https://example.com/Anime A",
+                    source = "teste",
+                    watchedEpisodes = listOf(1),
+                    episodePositionsMs = mapOf("1-2" to 71_000L, "1-3" to 50_000L),
+                    episodeDurationsMs = mapOf("1-2" to 100_000L, "1-3" to 100_000L),
+                ),
+            )
+        val rows =
+            listOf(
+                row("ep1", "Anime A", 1),
+                row("ep2", "Anime A", 2),
+                row("ep3", "Anime A", 3),
+                row("other", "Anime B", 1),
+                DownloadsViewModel.Row(
+                    id = "unknown",
+                    meta = null,
+                    state = Download.STATE_COMPLETED,
+                    bytesDownloaded = 1L,
+                    contentLength = 1L,
+                    uri = "https://example.com/unknown",
+                ),
+                row("failed", "Anime A", 1, Download.STATE_FAILED),
+            )
+        assertEquals(listOf("ep1", "ep2"), DownloadsViewModel.watchedCompletedIds(rows, history))
+    }
+
+    @Test
     fun groupsDownloadsByAnimeTitleAndSortsEpisodes() {
         fun row(
             id: String,
