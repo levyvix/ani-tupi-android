@@ -117,7 +117,6 @@ private tailrec fun Context.playerActivity(): Activity? =
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
-    pluginNames: Map<String, String>,
     onBack: () -> Unit,
     onOpenAnime: (Int) -> Unit = {},
 ) {
@@ -434,7 +433,7 @@ fun PlayerScreen(
                 state.episode?.let { ep ->
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "${ep.title} · ${pluginNames[ep.source] ?: ep.source}",
+                        ep.title,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFF8E8E8E),
                     )
@@ -534,7 +533,6 @@ fun PlayerScreen(
                                 buildString {
                                     append("EP ${ep.number}")
                                     if (total > 0) append(" · $pos/$total")
-                                    append(" · ${pluginNames[ep.source] ?: ep.source}")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFBEBEBE),

@@ -620,9 +620,7 @@ private fun ActiveGroupRow(
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "$stateLabel" +
-                        (row.meta?.source?.let { " · $it" } ?: "") +
-                        (audioLabel?.let { " · $it" } ?: ""),
+                    "$stateLabel" + (audioLabel?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (row.state == Download.STATE_FAILED) colors.danger else colors.textWeak,
                 )
@@ -674,7 +672,7 @@ private fun CompletedGroupRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                (row.meta?.source ?: "offline") + (audioLabel?.let { " · $it" } ?: ""),
+                audioLabel ?: "offline",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textWeak,
             )
