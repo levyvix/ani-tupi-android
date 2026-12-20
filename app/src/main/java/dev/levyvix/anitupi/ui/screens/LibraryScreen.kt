@@ -28,10 +28,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,16 +50,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.model.LibraryFilter
 import dev.levyvix.anitupi.ui.AniListAuthActivity
 import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -107,6 +115,7 @@ fun LibraryScreen(
 
     var showTokenDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AlListEntry?>(null) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -277,6 +286,16 @@ fun LibraryScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
+            if (lists.values.any { it.isNotEmpty() }) {
+                item {
+                    LibraryFilterField(
+                        query = filterQuery,
+                        onQueryChange = { filterQuery = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+
             if (loading && lists.values.all { it.isEmpty() }) {
                 item { LoadingState(label = "Carregando sua lista…") }
             } else if (error != null && lists.values.all { it.isEmpty() }) {
@@ -288,59 +307,80 @@ fun LibraryScreen(
                     }
                 }
             } else {
-                val entries = lists[selected].orEmpty()
-                if (entries.isEmpty()) {
-                    item {
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                "Nada em \"${selected.label}\"",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.text,
+                val allEntries = lists[selected].orEmpty()
+                val entries = LibraryFilter.filter(allEntries, filterQuery)
+                when {
+                    allEntries.isEmpty() -> {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    "Nada em \"${selected.label}\"",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.text,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Abra um anime pela busca ou pela tela inicial para adicioná-lo à sua lista.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textWeak,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                    entries.isEmpty() -> {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 36.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    "Nenhum anime encontrado para \"${filterQuery.trim()}\"",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.text,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                SecondaryButton("Limpar filtro", onClick = { filterQuery = "" })
+                            }
+                        }
+                    }
+                    selected == AlStatus.PLANNING -> {
+                        val sections = LibraryViewModel.plannedSections(entries)
+                        item { SectionHeader("Já lançados · ${sections.released.size}") }
+                        if (sections.released.isEmpty()) {
+                            item { PlannedSectionEmpty("Nenhum anime já lançado por aqui.") }
+                        }
+                        items(sections.released, key = { "released-${it.id}" }) { entry ->
+                            LibraryEntryItem(
+                                entry = entry,
+                                onClick = { entry.media?.id?.let(onOpenAnime) },
+                                onEdit = { editing = entry },
                             )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Abra um anime pela busca ou pela tela inicial para adicioná-lo à sua lista.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textWeak,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        }
+                        item { SectionHeader("Em breve · ${sections.upcoming.size}") }
+                        if (sections.upcoming.isEmpty()) {
+                            item { PlannedSectionEmpty("Nenhum anime em breve por aqui.") }
+                        }
+                        items(sections.upcoming, key = { "upcoming-${it.id}" }) { entry ->
+                            LibraryEntryItem(
+                                entry = entry,
+                                onClick = { entry.media?.id?.let(onOpenAnime) },
+                                onEdit = { editing = entry },
                             )
                         }
                     }
-                }
-                if (selected == AlStatus.PLANNING) {
-                    val sections = LibraryViewModel.plannedSections(entries)
-                    item { SectionHeader("Já lançados · ${sections.released.size}") }
-                    if (sections.released.isEmpty()) {
-                        item { PlannedSectionEmpty("Nenhum anime já lançado por aqui.") }
-                    }
-                    items(sections.released, key = { "released-${it.id}" }) { entry ->
-                        LibraryEntryItem(
-                            entry = entry,
-                            onClick = { entry.media?.id?.let(onOpenAnime) },
-                            onEdit = { editing = entry },
-                        )
-                    }
-                    item { SectionHeader("Em breve · ${sections.upcoming.size}") }
-                    if (sections.upcoming.isEmpty()) {
-                        item { PlannedSectionEmpty("Nenhum anime em breve por aqui.") }
-                    }
-                    items(sections.upcoming, key = { "upcoming-${it.id}" }) { entry ->
-                        LibraryEntryItem(
-                            entry = entry,
-                            onClick = { entry.media?.id?.let(onOpenAnime) },
-                            onEdit = { editing = entry },
-                        )
-                    }
-                } else {
-                    items(entries, key = { it.id }) { entry ->
-                        LibraryEntryItem(
-                            entry = entry,
-                            onClick = { entry.media?.id?.let(onOpenAnime) },
-                            onEdit = { editing = entry },
-                        )
+                    else -> {
+                        items(entries, key = { it.id }) { entry ->
+                            LibraryEntryItem(
+                                entry = entry,
+                                onClick = { entry.media?.id?.let(onOpenAnime) },
+                                onEdit = { editing = entry },
+                            )
+                        }
                     }
                 }
             }
@@ -406,6 +446,46 @@ fun LibraryScreen(
         Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             HairlineCard(contentPadding = 12.dp) {
                 Text(msg, style = MaterialTheme.typography.bodyMedium, color = colors.text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryFilterField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 0.dp) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = colors.textWeak, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                if (query.isEmpty()) {
+                    Text(
+                        "Filtrar lista por título…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textTertiary,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Rounded.Close, "Limpar filtro", tint = colors.textWeak, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
