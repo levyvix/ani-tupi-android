@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +63,7 @@ fun SearchScreen(
     onOpenSource: (title: String, source: String, url: String) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    val recentSearches by viewModel.recentSearches.collectAsState()
     val colors = LocalAniColors.current
     val focusManager = LocalFocusManager.current
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -127,6 +129,72 @@ fun SearchScreen(
 
         if (!state.searched) {
             item {
+                if (recentSearches.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Buscas recentes",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "Limpar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.accent,
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .clickable { viewModel.clearRecentSearches() }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        recentSearches.forEach { recent ->
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(Dimens.smallRadius))
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.border, RoundedCornerShape(Dimens.smallRadius)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    recent,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.textWeak,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier =
+                                        Modifier
+                                            .clickable {
+                                                viewModel.onQueryChange(recent)
+                                                submit()
+                                            }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                )
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .clickable { viewModel.removeRecentSearch(recent) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        "Remover $recent",
+                                        tint = colors.textTertiary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
                 Text(
                     "Sugestões",
                     style = MaterialTheme.typography.titleMedium,

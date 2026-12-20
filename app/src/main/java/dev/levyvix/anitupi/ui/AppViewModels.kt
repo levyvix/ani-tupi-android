@@ -16,6 +16,7 @@ import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.data.model.SearchHistory
 import dev.levyvix.anitupi.data.model.SearchHit
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
@@ -27,8 +28,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,6 +213,14 @@ class SearchViewModel(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    val recentSearches: StateFlow<List<String>> =
+        container.settings.state
+            .map { it.recentSearches }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                container.settings.state.value.recentSearches,
+            )
     private var searchJob: Job? = null
 
     fun onQueryChange(value: String) {
@@ -222,6 +234,7 @@ class SearchViewModel(
     fun search() {
         val query = _state.value.query.trim()
         if (query.isEmpty()) return
+        container.settings.update { it.copy(recentSearches = SearchHistory.record(it.recentSearches, query)) }
         searchJob?.cancel()
         _state.value =
             _state.value.copy(
@@ -262,6 +275,14 @@ class SearchViewModel(
                         )
                 }
             }
+    }
+
+    fun removeRecentSearch(query: String) {
+        container.settings.update { it.copy(recentSearches = SearchHistory.remove(it.recentSearches, query)) }
+    }
+
+    fun clearRecentSearches() {
+        container.settings.update { it.copy(recentSearches = emptyList()) }
     }
 }
 
