@@ -322,6 +322,39 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
 
         item {
+            SectionHeader("Privacidade")
+            HairlineCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Modo anônimo",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                        )
+                        Text(
+                            "Não salva histórico, posição de reprodução nem progresso no AniList",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textWeak,
+                        )
+                    }
+                    Switch(
+                        checked = settings.incognito,
+                        onCheckedChange = viewModel::setIncognito,
+                        colors =
+                            SwitchDefaults.colors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent,
+                                uncheckedThumbColor = colors.textWeak,
+                                uncheckedTrackColor = colors.surfaceRaised,
+                                uncheckedBorderColor = colors.borderStrong,
+                            ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+        }
+
+        item {
             SectionHeader("Conta AniList")
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 if (token != null) {

@@ -13,6 +13,7 @@ import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
+import dev.levyvix.anitupi.playback.TrackingPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,7 +185,8 @@ class PlayerViewModel(
         request: PlaybackRequest,
         episode: Episode,
     ): HistoryEntry {
-        val existing = container.history.find(request.source, request.animeUrl)
+        val tracking = TrackingPolicy.shouldTrack(container.settings.state.value.incognito)
+        val existing = if (tracking) container.history.find(request.source, request.animeUrl) else null
         val base =
             existing ?: HistoryEntry(
                 animeTitle = request.animeTitle,
@@ -203,7 +205,7 @@ class PlayerViewModel(
                 episodeUrl = episode.url,
                 totalEpisodes = request.totalEpisodes.takeIf { it > 0 } ?: base.totalEpisodes,
             )
-        container.history.upsert(updated)
+        if (tracking) container.history.upsert(updated)
         return updated
     }
 
@@ -257,6 +259,7 @@ class PlayerViewModel(
         positionMs: Long,
         durationMs: Long,
     ) {
+        if (!TrackingPolicy.shouldTrack(container.settings.state.value.incognito)) return
         val key = PlaybackProgress.episodeKey(episode.season, episode.number)
         container.history.savePosition(
             source = request.source,
@@ -271,6 +274,7 @@ class PlayerViewModel(
         request: PlaybackRequest,
         episode: Episode,
     ) {
+        if (!TrackingPolicy.shouldTrack(container.settings.state.value.incognito)) return
         if (!container.history.markWatched(request.source, request.animeUrl, episode.number)) return
         val anilistId = request.anilistId ?: return
         viewModelScope.launch {

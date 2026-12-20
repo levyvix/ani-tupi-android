@@ -666,6 +666,10 @@ class SettingsViewModel(
         container.settings.update { it.copy(keepScreenOn = enabled) }
     }
 
+    fun setIncognito(enabled: Boolean) {
+        container.settings.update { it.copy(incognito = enabled) }
+    }
+
     fun togglePlugin(
         name: String,
         enabled: Boolean,
