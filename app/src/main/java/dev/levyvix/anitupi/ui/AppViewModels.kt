@@ -17,6 +17,7 @@ import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.SearchHit
+import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.plugins.ScraperPlugin
 import dev.levyvix.anitupi.download.DownloadMeta
@@ -387,6 +388,14 @@ class DownloadsViewModel(
         val uri: String,
     )
 
+    data class DownloadGroup(
+        val key: String,
+        val title: String,
+        val cover: String?,
+        val anilistId: Int?,
+        val rows: List<Row>,
+    )
+
     private val _rows = MutableStateFlow<List<Row>>(emptyList())
     val rows: StateFlow<List<Row>> = _rows.asStateFlow()
 
@@ -520,6 +529,37 @@ class DownloadsViewModel(
 
     fun clearMessage() {
         _message.value = null
+    }
+
+    companion object {
+        private const val UNKNOWN_GROUP_KEY = "\u0000outros"
+
+        /** Groups rows by anime title, sorts groups alphabetically and episodes by number. */
+        fun groupRows(rows: List<Row>): List<DownloadGroup> =
+            rows
+                .groupBy { row ->
+                    row.meta
+                        ?.animeTitle
+                        ?.let(TextUtils::normalizeTitleForDedup)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: UNKNOWN_GROUP_KEY
+                }.map { (key, grouped) ->
+                    val sorted =
+                        grouped.sortedWith(
+                            compareBy<Row>(
+                                { it.meta?.episodeNumber ?: Int.MAX_VALUE },
+                                { it.meta?.source.orEmpty() },
+                                { it.id },
+                            ),
+                        )
+                    DownloadGroup(
+                        key = key,
+                        title = sorted.firstNotNullOfOrNull { it.meta?.animeTitle } ?: "Outros",
+                        cover = sorted.firstNotNullOfOrNull { it.meta?.cover },
+                        anilistId = sorted.firstNotNullOfOrNull { it.meta?.anilistId },
+                        rows = sorted,
+                    )
+                }.sortedWith(compareBy({ it.key == UNKNOWN_GROUP_KEY }, { it.key }))
     }
 }
 

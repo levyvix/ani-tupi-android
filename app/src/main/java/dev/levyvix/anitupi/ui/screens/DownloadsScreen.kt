@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -77,6 +79,15 @@ fun DownloadsScreen(
     val message by viewModel.message.collectAsState()
     val colors = LocalAniColors.current
     var tab by rememberSaveable { mutableStateOf(0) }
+    var expandedGroups by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val toggleGroup: (String) -> Unit = { key ->
+        expandedGroups =
+            if (expandedGroups.contains(key)) {
+                expandedGroups - key
+            } else {
+                expandedGroups + key
+            }
+    }
     val restoreLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) viewModel.restoreDownloads(uri)
@@ -100,7 +111,11 @@ fun DownloadsScreen(
                 it.state == Download.STATE_STOPPED ||
                 it.state == Download.STATE_RESTARTING
         }
+    val failedRows = rows.filter { it.state == Download.STATE_FAILED }
     val completedRows = rows.filter { it.state == Download.STATE_COMPLETED }
+    val activeGroups = DownloadsViewModel.groupRows(activeRows)
+    val failedGroups = DownloadsViewModel.groupRows(failedRows)
+    val completedGroups = DownloadsViewModel.groupRows(completedRows)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -178,24 +193,39 @@ fun DownloadsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                items(activeRows, key = { it.id }) { row ->
-                    ActiveDownloadRow(row = row, onRemove = { viewModel.remove(row.id) })
+                items(activeGroups, key = { "ag-${it.key}" }) { group ->
+                    val groupKey = "a:${group.key}"
+                    DownloadGroupCard(
+                        group = group,
+                        subtitle = activeGroupSubtitle(group),
+                        expanded = expandedGroups.contains(groupKey),
+                        onToggle = { toggleGroup(groupKey) },
+                    ) { row ->
+                        ActiveGroupRow(row = row, onRemove = { viewModel.remove(row.id) })
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
                 item { Spacer(Modifier.height(10.dp)) }
             }
-            val failedRows = rows.filter { it.state == Download.STATE_FAILED }
-            if (failedRows.isNotEmpty()) {
+            if (failedGroups.isNotEmpty()) {
                 item {
                     SectionHeader("Falharam")
                 }
-                items(failedRows, key = { "f-${it.id}" }) { row ->
-                    ActiveDownloadRow(row = row, onRemove = { viewModel.remove(row.id) })
+                items(failedGroups, key = { "fg-${it.key}" }) { group ->
+                    val groupKey = "f:${group.key}"
+                    DownloadGroupCard(
+                        group = group,
+                        subtitle = failedGroupSubtitle(group),
+                        expanded = expandedGroups.contains(groupKey),
+                        onToggle = { toggleGroup(groupKey) },
+                    ) { row ->
+                        ActiveGroupRow(row = row, onRemove = { viewModel.remove(row.id) })
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
                 item { Spacer(Modifier.height(10.dp)) }
             }
-            if (completedRows.isNotEmpty()) {
+            if (completedGroups.isNotEmpty()) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -208,8 +238,20 @@ fun DownloadsScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                items(completedRows, key = { "c-${it.id}" }) { row ->
-                    CompletedDownloadRow(row = row, onPlay = { onPlayOffline(row) }, onRemove = { viewModel.remove(row.id) })
+                items(completedGroups, key = { "cg-${it.key}" }) { group ->
+                    val groupKey = "c:${group.key}"
+                    DownloadGroupCard(
+                        group = group,
+                        subtitle = episodeCountLabel(group.rows.size),
+                        expanded = expandedGroups.contains(groupKey),
+                        onToggle = { toggleGroup(groupKey) },
+                    ) { row ->
+                        CompletedGroupRow(
+                            row = row,
+                            onPlay = { onPlayOffline(row) },
+                            onRemove = { viewModel.remove(row.id) },
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -439,8 +481,106 @@ private fun DownloadsTab(
     }
 }
 
+private fun episodeCountLabel(count: Int): String = if (count == 1) "1 episódio" else "$count episódios"
+
+private fun activeGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String {
+    val counts = group.rows.groupingBy { it.state }.eachCount()
+    val parts =
+        buildList {
+            counts[Download.STATE_DOWNLOADING]?.let { add("$it baixando") }
+            counts[Download.STATE_QUEUED]?.let { add("$it na fila") }
+            counts[Download.STATE_STOPPED]?.let { add(if (it == 1) "pausado" else "$it pausados") }
+            counts[Download.STATE_RESTARTING]?.let { add("$it reiniciando") }
+        }
+    val base = episodeCountLabel(group.rows.size)
+    return if (parts.isEmpty()) base else "$base · ${parts.joinToString(" · ")}"
+}
+
+private fun failedGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String {
+    val count = group.rows.size
+    return "${episodeCountLabel(count)} · ${if (count == 1) "falhou" else "falharam"}"
+}
+
+private fun downloadStateLabel(
+    state: Int,
+    percent: Int,
+): String =
+    when (state) {
+        Download.STATE_DOWNLOADING -> "$percent% · baixando"
+        Download.STATE_QUEUED -> "Na fila"
+        Download.STATE_STOPPED -> "Pausado"
+        Download.STATE_FAILED -> "Falhou"
+        Download.STATE_RESTARTING -> "Reiniciando"
+        else -> "Aguardando"
+    }
+
 @Composable
-private fun ActiveDownloadRow(
+private fun DownloadGroupCard(
+    group: DownloadsViewModel.DownloadGroup,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    rowContent: @Composable (DownloadsViewModel.Row) -> Unit,
+) {
+    val colors = LocalAniColors.current
+    HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 0.dp) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverImage(url = group.cover, modifier = Modifier.width(46.dp).height(64.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        group.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textWeak,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Recolher downloads" else "Mostrar downloads",
+                    tint = colors.textWeak,
+                )
+            }
+            if (expanded) {
+                group.rows.forEachIndexed { index, row ->
+                    if (index == 0) {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(colors.border),
+                        )
+                    }
+                    rowContent(row)
+                    if (index < group.rows.lastIndex) {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 12.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(colors.border),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveGroupRow(
     row: DownloadsViewModel.Row,
     onRemove: () -> Unit,
 ) {
@@ -448,95 +588,89 @@ private fun ActiveDownloadRow(
     val total = row.contentLength
     val fraction = if (total > 0) (row.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
     val percent = (fraction * 100).toInt()
-    val stateLabel =
-        when (row.state) {
-            Download.STATE_DOWNLOADING -> "$percent% · baixando"
-            Download.STATE_QUEUED -> "Na fila"
-            Download.STATE_STOPPED -> "Pausado"
-            Download.STATE_FAILED -> "Falhou"
-            Download.STATE_RESTARTING -> "Reiniciando"
-            else -> "Aguardando"
-        }
-    HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
+    val stateLabel = downloadStateLabel(row.state, percent)
+    val episodeTitle = row.meta?.episodeTitle?.takeIf { it.isNotBlank() } ?: "Episódio ${row.meta?.episodeNumber ?: "?"}"
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(Dimens.smallRadius))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.border, RoundedCornerShape(Dimens.smallRadius)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Download, null, tint = colors.accent, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill(
+                        "EP ${row.meta?.episodeNumber ?: "?"}",
+                        color = colors.onAccent,
+                        background = colors.accent,
+                        border = null,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        episodeTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    row.meta?.animeTitle ?: row.id,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "EP ${row.meta?.episodeNumber ?: "?"} · $stateLabel" +
-                        if (row.meta?.source != null) " · ${row.meta.source}" else "",
+                    "$stateLabel" + if (row.meta?.source != null) " · ${row.meta.source}" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (row.state == Download.STATE_FAILED) colors.danger else colors.textWeak,
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(colors.border),
-                ) {
-                    Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
-                }
             }
             IconButton(onClick = onRemove) {
                 Icon(Icons.Rounded.DeleteOutline, "Remover download", tint = colors.textWeak, modifier = Modifier.size(19.dp))
             }
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(colors.border),
+        ) {
+            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(colors.accent))
         }
     }
 }
 
 @Composable
-private fun CompletedDownloadRow(
+private fun CompletedGroupRow(
     row: DownloadsViewModel.Row,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = LocalAniColors.current
-    HairlineCard(modifier = Modifier.fillMaxWidth(), onClick = onPlay, contentPadding = 10.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CoverImage(url = row.meta?.cover, modifier = Modifier.width(52.dp).height(74.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    row.meta?.animeTitle ?: row.id,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill("EP ${row.meta?.episodeNumber ?: "?"}", color = colors.onAccent, background = colors.accent, border = null)
-                    Pill(row.meta?.source ?: "offline", color = colors.textWeak)
-                }
-            }
-            IconButton(onClick = onRemove) {
-                Icon(Icons.Rounded.DeleteOutline, "Remover download", tint = colors.textWeak, modifier = Modifier.size(19.dp))
-            }
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(Dimens.smallRadius)).background(colors.surfaceRaised),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.PlayArrow, "Assistir offline", tint = colors.accent)
-            }
+    val episodeTitle = row.meta?.episodeTitle?.takeIf { it.isNotBlank() } ?: "Episódio ${row.meta?.episodeNumber ?: "?"}"
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Pill("EP ${row.meta?.episodeNumber ?: "?"}", color = colors.onAccent, background = colors.accent, border = null)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                episodeTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                row.meta?.source ?: "offline",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textWeak,
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Rounded.DeleteOutline, "Remover download", tint = colors.textWeak, modifier = Modifier.size(19.dp))
+        }
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(Dimens.smallRadius)).background(colors.surfaceRaised),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, "Assistir offline", tint = colors.accent)
         }
     }
 }

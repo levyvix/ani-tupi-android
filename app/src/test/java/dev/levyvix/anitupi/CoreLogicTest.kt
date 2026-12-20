@@ -1,5 +1,6 @@
 package dev.levyvix.anitupi
 
+import androidx.media3.exoplayer.offline.Download
 import dev.levyvix.anitupi.data.anilist.AlAiring
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
@@ -20,8 +21,10 @@ import dev.levyvix.anitupi.data.plugins.AnimesOnlineIOPlugin
 import dev.levyvix.anitupi.data.plugins.PluginKit
 import dev.levyvix.anitupi.data.repo.AniListRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
+import dev.levyvix.anitupi.download.DownloadMeta
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.DetailViewModel
+import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.LibraryViewModel
 import org.junit.Assert.assertEquals
@@ -686,5 +689,39 @@ class CoreLogicTest {
         assertTrue(meta.url.startsWith("https://"))
         assertFalse(meta.title.isBlank())
         assertEquals("https://graphql.anilist.co", AniListClient().let { "https://graphql.anilist.co" })
+    }
+
+    @Test
+    fun groupsDownloadsByAnimeTitleAndSortsEpisodes() {
+        fun row(
+            id: String,
+            title: String?,
+            episode: Int,
+        ) = DownloadsViewModel.Row(
+            id = id,
+            meta =
+                title?.let {
+                    DownloadMeta(animeTitle = it, episodeNumber = episode, source = "teste")
+                },
+            state = Download.STATE_COMPLETED,
+            bytesDownloaded = 1L,
+            contentLength = 1L,
+            uri = "https://example.com/$id",
+        )
+        val groups =
+            DownloadsViewModel.groupRows(
+                listOf(
+                    row("b10", "Beta", 10),
+                    row("a3", "Álfa", 3),
+                    row("b2", "Beta", 2),
+                    row("a1", "Alfa", 1),
+                    row("b1", "Beta", 1),
+                    row("x", null, 1),
+                ),
+            )
+        assertEquals(listOf("Alfa", "Beta", "Outros"), groups.map { it.title })
+        assertEquals(listOf(1, 3), groups[0].rows.map { it.meta?.episodeNumber })
+        assertEquals(listOf(1, 2, 10), groups[1].rows.map { it.meta?.episodeNumber })
+        assertEquals(listOf("x"), groups[2].rows.map { it.id })
     }
 }
