@@ -16,6 +16,7 @@ import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.model.SearchHistory
 import dev.levyvix.anitupi.data.model.SearchHit
 import dev.levyvix.anitupi.data.model.TextUtils
@@ -649,6 +650,11 @@ class SettingsViewModel(
     fun setDefaultPlaybackSpeed(speed: Float) {
         val coerced = speed.coerceIn(PlayerViewModel.MIN_SPEED, PlayerViewModel.MAX_SPEED)
         container.settings.update { it.copy(defaultPlaybackSpeed = coerced) }
+    }
+
+    fun setIntroSkipSeconds(seconds: Int) {
+        val sanitized = IntroSkip.sanitize(seconds)
+        container.settings.update { it.copy(introSkipSeconds = sanitized) }
     }
 
     fun setPlayerOrientation(orientation: String) {
