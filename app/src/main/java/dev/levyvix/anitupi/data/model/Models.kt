@@ -117,6 +117,7 @@ data class AppSettings(
     val incognito: Boolean = false,
     val githubToken: String? = null,
     val lastUpdateCheck: Long = 0,
+    val recentSearches: List<String> = emptyList(),
 )
 
 @Serializable
