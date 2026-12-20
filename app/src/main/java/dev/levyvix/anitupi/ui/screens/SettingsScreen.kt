@@ -476,6 +476,26 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
+                            Text("Baixar só no Wi-Fi", style = MaterialTheme.typography.titleMedium, color = colors.text)
+                            Text(
+                                "A fila aguarda uma rede Wi-Fi para baixar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Switch(
+                            checked = settings.downloadWifiOnly,
+                            onCheckedChange = viewModel::setDownloadWifiOnly,
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.accent,
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
                             Text("Monitor de lançamentos", style = MaterialTheme.typography.titleMedium, color = colors.text)
                             Text(
                                 "Baixa automaticamente episódios novos dos animes que você está assistindo no AniList.",

@@ -40,6 +40,7 @@ class AppContainer(
 
     init {
         Downloads.init(appContext)
+        Downloads.setWifiOnly(appContext, settings.state.value.downloadWifiOnly)
         Downloads.onCompleted = { request ->
             runCatching {
                 val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))

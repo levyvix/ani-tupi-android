@@ -119,6 +119,7 @@ data class AppSettings(
     val githubToken: String? = null,
     val lastUpdateCheck: Long = 0,
     val recentSearches: List<String> = emptyList(),
+    val downloadWifiOnly: Boolean = false,
 )
 
 @Serializable
