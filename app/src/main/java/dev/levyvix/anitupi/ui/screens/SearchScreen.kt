@@ -3,6 +3,7 @@ package dev.levyvix.anitupi.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.model.SearchFilter
 import dev.levyvix.anitupi.data.model.SearchHit
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -67,6 +71,10 @@ fun SearchScreen(
     val colors = LocalAniColors.current
     val focusManager = LocalFocusManager.current
     var tab by rememberSaveable { mutableStateOf(0) }
+    var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    val availableSources = remember(state.pluginResults) { SearchFilter.availableSources(state.pluginResults) }
+    val activeSource = selectedSource?.takeIf { it in availableSources }
+    val filteredResults = remember(state.pluginResults, activeSource) { SearchFilter.bySource(state.pluginResults, activeSource) }
 
     fun submit() {
         focusManager.clearFocus()
@@ -273,6 +281,37 @@ fun SearchScreen(
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            if (tab == 0 && state.pluginResults.isNotEmpty()) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SourceFilterChip(
+                            label = "Todas",
+                            selected = activeSource == null,
+                            onClick = { selectedSource = null },
+                        )
+                        availableSources.forEach { source ->
+                            SourceFilterChip(
+                                label = pluginNames[source] ?: source,
+                                selected = activeSource == source,
+                                onClick = { selectedSource = source },
+                            )
+                        }
+                    }
+                    if (activeSource != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "${filteredResults.size} de ${state.pluginResults.size} resultados em " +
+                                (pluginNames[activeSource] ?: activeSource),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textTertiary,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
             if (tab == 0) {
                 if (state.pluginResults.isEmpty()) {
                     item {
@@ -286,8 +325,16 @@ fun SearchScreen(
                             )
                         }
                     }
+                } else if (filteredResults.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Rounded.Search,
+                            title = "Nenhum resultado nesta fonte",
+                            description = "Escolha outra fonte ou toque em Todas para ver todos os resultados.",
+                        )
+                    }
                 }
-                items(state.pluginResults, key = { it.normalizedTitle }) { hit ->
+                items(filteredResults, key = { it.normalizedTitle }) { hit ->
                     SourceResultCard(hit = hit, pluginNames = pluginNames, onOpenSource = onOpenSource)
                     Spacer(Modifier.height(10.dp))
                 }
@@ -311,6 +358,31 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SourceFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAniColors.current
+    val shape = RoundedCornerShape(Dimens.pillRadius)
+    Box(
+        Modifier
+            .clip(shape)
+            .background(if (selected) colors.accent else colors.surface, shape)
+            .border(1.dp, if (selected) colors.accent else colors.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onAccent else colors.textWeak,
+            maxLines = 1,
+        )
     }
 }
 
