@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Requirements
 import dev.levyvix.anitupi.R
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
@@ -26,6 +27,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Collections
+
+/** Pure policy mapping the Wi-Fi-only preference to whether downloads require an unmetered network. */
+object DownloadNetworkPolicy {
+    fun usesUnmetered(wifiOnly: Boolean): Boolean = wifiOnly
+}
 
 @OptIn(UnstableApi::class)
 object Downloads {
@@ -135,6 +141,20 @@ object Downloads {
     fun cache(context: Context): SimpleCache {
         if (simpleCache == null) init(context)
         return simpleCache!!
+    }
+
+    /** Applies the network requirement to the download manager; safe before or after [init]. */
+    fun setWifiOnly(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        val requirement =
+            if (DownloadNetworkPolicy.usesUnmetered(enabled)) {
+                Requirements(Requirements.NETWORK_UNMETERED)
+            } else {
+                Requirements(Requirements.NETWORK)
+            }
+        manager(context.applicationContext).setRequirements(requirement)
     }
 
     /** Finds a completed download matching the anime/episode so playback can use the cached media. */

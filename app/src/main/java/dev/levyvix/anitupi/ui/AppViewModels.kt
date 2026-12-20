@@ -698,6 +698,11 @@ class SettingsViewModel(
         Downloads.manager(getApplication()).setMaxParallelDownloads(coerced)
     }
 
+    fun setDownloadWifiOnly(enabled: Boolean) {
+        container.settings.update { it.copy(downloadWifiOnly = enabled) }
+        Downloads.setWifiOnly(getApplication(), enabled)
+    }
+
     fun logout() {
         container.anilistRepo.logout()
         _message.value = "Conta do AniList desconectada"
