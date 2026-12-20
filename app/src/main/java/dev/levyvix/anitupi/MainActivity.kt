@@ -72,6 +72,9 @@ import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.HistoryViewModel
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.LibraryViewModel
+import dev.levyvix.anitupi.ui.MangaDetailViewModel
+import dev.levyvix.anitupi.ui.MangaReaderViewModel
+import dev.levyvix.anitupi.ui.MangaViewModel
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
@@ -80,6 +83,9 @@ import dev.levyvix.anitupi.ui.screens.DownloadsScreen
 import dev.levyvix.anitupi.ui.screens.HistoryScreen
 import dev.levyvix.anitupi.ui.screens.HomeScreen
 import dev.levyvix.anitupi.ui.screens.LibraryScreen
+import dev.levyvix.anitupi.ui.screens.MangaDetailScreen
+import dev.levyvix.anitupi.ui.screens.MangaReaderScreen
+import dev.levyvix.anitupi.ui.screens.MangaScreen
 import dev.levyvix.anitupi.ui.screens.PlayerScreen
 import dev.levyvix.anitupi.ui.screens.SearchScreen
 import dev.levyvix.anitupi.ui.screens.SettingsScreen
@@ -210,6 +216,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 )
                             },
                             onOpenSearch = { selectTab("search") },
+                            onOpenManga = { navController.navigate("manga") },
                             onOpenHistory = { navController.navigate("history") },
                             onOpenProfile = { selectTab("library") },
                             onOpenSettings = { navController.navigate("settings") },
@@ -305,6 +312,56 @@ private fun AniTupiAppUi(container: AppContainer) {
                     val vm: SettingsViewModel = viewModel(factory = vmFactory { SettingsViewModel(app) })
                     Box(Modifier.fillMaxSize().statusBarsPadding()) {
                         SettingsScreen(viewModel = vm)
+                    }
+                }
+
+                composable("manga") {
+                    val vm: MangaViewModel = viewModel(factory = vmFactory { MangaViewModel(container) })
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        MangaScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenManga = { id -> navController.navigate("manga/$id") },
+                        )
+                    }
+                }
+
+                composable(
+                    route = "manga/read/{chapterId}",
+                    arguments = listOf(navArgument("chapterId") { type = NavType.StringType }),
+                ) { entry ->
+                    val chapterId = entry.arguments?.getString("chapterId").orEmpty()
+                    val app = context.applicationContext as AniTupiApp
+                    val vm: MangaReaderViewModel =
+                        viewModel(
+                            key = "manga-reader-$chapterId",
+                            factory = vmFactory { MangaReaderViewModel(app, chapterId) },
+                        )
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        MangaReaderScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(
+                    route = "manga/{mangaId}",
+                    arguments = listOf(navArgument("mangaId") { type = NavType.StringType }),
+                ) { entry ->
+                    val mangaId = entry.arguments?.getString("mangaId").orEmpty()
+                    val app = context.applicationContext as AniTupiApp
+                    val vm: MangaDetailViewModel =
+                        viewModel(
+                            key = "manga-detail-$mangaId",
+                            factory = vmFactory { MangaDetailViewModel(app, mangaId) },
+                        )
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        MangaDetailScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onRead = { chapterId -> navController.navigate("manga/read/$chapterId") },
+                        )
                     }
                 }
 
