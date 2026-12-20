@@ -133,6 +133,7 @@ fun PlayerScreen(
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var scrubPosition by remember { mutableStateOf<Float?>(null) }
+    var pendingResumeMs by remember { mutableStateOf(0L) }
 
     fun bumpControls() {
         controlsVisible = true
@@ -176,93 +177,101 @@ fun PlayerScreen(
         }
     }
 
+    // One player and one PlayerView live for the whole screen so changing episodes/sources
+    // never tears down the video surface.
     val player =
-        remember(source?.url, state.attempt) {
-            if (source == null) {
-                null
-            } else {
-                val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
-                val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
-                val exo =
-                    ExoPlayer
-                        .Builder(context)
-                        .setMediaSourceFactory(mediaSourceFactory)
-                        .build()
-                val builder = MediaItem.Builder().setUri(source.url)
-                val mime = source.mimeType
-                when {
-                    mime != null &&
-                        dev.levyvix.anitupi.data.net.Http
-                            .isHlsMime(mime) ->
-                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                    source.url.contains(".m3u8") || source.url.contains("m3u8") ->
-                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                    mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
-                }
-                var pendingResumeMs = state.resumePositionMs.coerceAtLeast(0L)
-                exo.setMediaItem(builder.build())
-                exo.prepare()
-                exo.playWhenReady = true
-                exo.setPlaybackSpeed(state.playbackSpeed)
-                exo.addListener(
-                    object : Player.Listener {
-                        override fun onIsPlayingChanged(playing: Boolean) {
-                            isPlaying = playing
-                        }
-
-                        override fun onPlaybackStateChanged(playbackState: Int) {
-                            isBuffering = playbackState == Player.STATE_BUFFERING
-                            if (playbackState == Player.STATE_READY) {
-                                isPlaying = exo.playWhenReady
-                                val knownDuration =
-                                    exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
-                                if (knownDuration > 0) durationMs = knownDuration
-                                if (pendingResumeMs > 0L) {
-                                    val target =
-                                        PlaybackProgress.resumePositionMs(
-                                            pendingResumeMs,
-                                            knownDuration,
-                                        )
-                                    pendingResumeMs = 0L
-                                    if (target > 0L) {
-                                        exo.seekTo(target)
-                                        if (scrubPosition == null) positionMs = target
-                                    }
-                                }
-                            }
-                            if (playbackState == Player.STATE_ENDED) {
-                                viewModel.onPlaybackEnded()
-                            }
-                        }
-
-                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                            viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
-                        }
-                    },
-                )
-                exo
-            }
+        remember {
+            ExoPlayer.Builder(context).build()
         }
 
-    LaunchedEffect(player, state.playbackSpeed) {
-        player?.setPlaybackSpeed(state.playbackSpeed)
-    }
     DisposableEffect(player) {
-        val activeRequest = state.request
-        val activeEpisode = state.episode
+        val listener =
+            object : Player.Listener {
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    isPlaying = playing
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    isBuffering = playbackState == Player.STATE_BUFFERING
+                    if (playbackState == Player.STATE_READY) {
+                        isPlaying = player.playWhenReady
+                        val knownDuration =
+                            player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+                        if (knownDuration > 0) durationMs = knownDuration
+                        if (pendingResumeMs > 0L) {
+                            val target =
+                                PlaybackProgress.resumePositionMs(
+                                    pendingResumeMs,
+                                    knownDuration,
+                                )
+                            pendingResumeMs = 0L
+                            if (target > 0L) {
+                                player.seekTo(target)
+                                if (scrubPosition == null) positionMs = target
+                            }
+                        }
+                    }
+                    if (playbackState == Player.STATE_ENDED) {
+                        val knownDuration =
+                            player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                        viewModel.saveCurrentPlaybackPosition(
+                            player.currentPosition.coerceAtLeast(0L),
+                            knownDuration,
+                        )
+                        viewModel.onPlaybackEnded()
+                    }
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    viewModel.onPlayerError(error.message ?: "Erro ao reproduzir o vídeo")
+                }
+            }
+        player.addListener(listener)
         onDispose {
-            player?.let { current ->
+            player.removeListener(listener)
+            val latest = viewModel.state.value
+            if (latest.currentSource != null) {
                 val currentDuration =
-                    current.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                    player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
                 viewModel.savePlaybackPosition(
-                    activeRequest,
-                    activeEpisode,
-                    current.currentPosition,
+                    latest.request,
+                    latest.episode,
+                    player.currentPosition,
                     currentDuration,
                 )
-                current.release()
             }
+            player.release()
         }
+    }
+
+    LaunchedEffect(source, state.attempt) {
+        if (source == null) {
+            player.pause()
+            isBuffering = true
+            return@LaunchedEffect
+        }
+        val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
+        val builder = MediaItem.Builder().setUri(source.url)
+        val mime = source.mimeType
+        when {
+            mime != null &&
+                dev.levyvix.anitupi.data.net.Http
+                    .isHlsMime(mime) ->
+                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            source.url.contains(".m3u8") || source.url.contains("m3u8") ->
+                builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            mime != null && "mp4" in mime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
+        }
+        pendingResumeMs = state.resumePositionMs.coerceAtLeast(0L)
+        player.setMediaSource(mediaSourceFactory.createMediaSource(builder.build()))
+        player.prepare()
+        player.playWhenReady = true
+        player.setPlaybackSpeed(state.playbackSpeed)
+    }
+
+    LaunchedEffect(player, state.playbackSpeed) {
+        player.setPlaybackSpeed(state.playbackSpeed)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -270,10 +279,10 @@ fun PlayerScreen(
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                    player?.let { current ->
+                    if (viewModel.state.value.currentSource != null) {
                         val currentDuration =
-                            current.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
-                        viewModel.saveCurrentPlaybackPosition(current.currentPosition, currentDuration)
+                            player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                        viewModel.saveCurrentPlaybackPosition(player.currentPosition, currentDuration)
                     }
                 }
             }
@@ -281,8 +290,9 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(player) {
-        while (player != null) {
+    LaunchedEffect(player, source) {
+        if (source == null) return@LaunchedEffect
+        while (true) {
             val currentPosition = player.currentPosition.coerceAtLeast(0)
             if (scrubPosition == null) {
                 positionMs = currentPosition
@@ -291,6 +301,11 @@ fun PlayerScreen(
             viewModel.onPlaybackProgress(currentPosition, durationMs)
             delay(400)
         }
+    }
+
+    fun saveCurrentPosition() {
+        val currentDuration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+        viewModel.saveCurrentPlaybackPosition(player.currentPosition, currentDuration)
     }
 
     fun toggleFullscreen() {
@@ -311,28 +326,28 @@ fun PlayerScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (player != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        layoutParams =
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        keepScreenOn = true
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        this.player = player
-                    }
-                },
-                update = { playerView ->
-                    if (playerView.player !== player) playerView.player = player
-                },
-            )
-        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    layoutParams =
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    keepScreenOn = true
+                    setKeepContentOnPlayerReset(true)
+                    setEnableComposeSurfaceSyncWorkaround(true)
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    this.player = player
+                }
+            },
+            update = { playerView ->
+                if (playerView.player !== player) playerView.player = player
+            },
+        )
 
         // Tap anywhere toggles the overlay controls.
         Box(
@@ -445,11 +460,7 @@ fun PlayerScreen(
                     IconButton(
                         onClick = {
                             bumpControls()
-                            player?.let {
-                                val currentDuration =
-                                    it.duration.takeIf { duration -> duration != C.TIME_UNSET && duration > 0 } ?: durationMs
-                                viewModel.saveCurrentPlaybackPosition(it.currentPosition, currentDuration)
-                            }
+                            saveCurrentPosition()
                             onBack()
                         },
                     ) {
@@ -619,15 +630,14 @@ fun PlayerScreen(
                                 .background(Color(0xCC1E1E1E))
                                 .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(Dimens.smallRadius))
                                 .clickable {
-                                    val current = player ?: return@clickable
-                                    val target = current.currentPosition + SKIP_INTRO_MS
+                                    val target = player.currentPosition + SKIP_INTRO_MS
                                     val clamped =
                                         if (durationMs > 0) {
                                             target.coerceAtMost(durationMs)
                                         } else {
                                             target
                                         }
-                                    current.seekTo(clamped)
+                                    player.seekTo(clamped)
                                     positionMs = clamped
                                     viewModel.showNotice("Intro pulada (+80s)")
                                     bumpControls()
@@ -664,7 +674,7 @@ fun PlayerScreen(
                     },
                     onValueChangeFinished = {
                         scrubPosition?.let { value ->
-                            if (durationMs > 0) player?.seekTo((value * durationMs).toLong())
+                            if (durationMs > 0) player.seekTo((value * durationMs).toLong())
                         }
                         scrubPosition = null
                         bumpControls()
@@ -710,6 +720,7 @@ fun PlayerScreen(
                                     icon = Icons.Rounded.SkipPrevious,
                                     label = "Anterior",
                                     onClick = {
+                                        saveCurrentPosition()
                                         viewModel.previousEpisode()
                                         bumpControls()
                                     },
@@ -723,16 +734,13 @@ fun PlayerScreen(
                             .clip(CircleShape)
                             .background(Color(0xCCFFFFFF))
                             .clickable {
-                                val current = player
-                                if (current != null) {
-                                    if (current.isPlaying) {
-                                        viewModel.saveCurrentPlaybackPosition(current.currentPosition, durationMs)
-                                        current.pause()
-                                    } else {
-                                        current.play()
-                                    }
-                                    bumpControls()
+                                if (player.isPlaying) {
+                                    saveCurrentPosition()
+                                    player.pause()
+                                } else {
+                                    player.play()
                                 }
+                                bumpControls()
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -754,6 +762,7 @@ fun PlayerScreen(
                                     icon = Icons.Rounded.SkipNext,
                                     label = "Próximo",
                                     onClick = {
+                                        saveCurrentPosition()
                                         viewModel.nextEpisode()
                                         bumpControls()
                                     },
@@ -801,6 +810,7 @@ fun PlayerScreen(
                                 .background(if (current) colors.surfaceRaised else colors.surface)
                                 .clickable {
                                     showEpisodes = false
+                                    saveCurrentPosition()
                                     viewModel.playEpisodeAt(index)
                                     bumpControls()
                                 }.padding(horizontal = 10.dp, vertical = 9.dp),
