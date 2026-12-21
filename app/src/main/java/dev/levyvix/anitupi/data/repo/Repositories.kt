@@ -7,6 +7,7 @@ import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
+import dev.levyvix.anitupi.data.model.PendingAniListProgress
 import dev.levyvix.anitupi.data.net.Http
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,6 +158,49 @@ class HistoryRepository(
 
     @Synchronized
     fun clear() = save(emptyList())
+}
+
+/** Persists watched episodes that still need to be pushed to AniList. */
+class PendingProgressRepository(
+    prefs: SharedPreferences,
+) : JsonStore<List<PendingAniListProgress>>(
+        prefs,
+        "pending_anilist_progress",
+        ListSerializer(PendingAniListProgress.serializer()),
+        emptyList(),
+    ) {
+    @Synchronized
+    fun enqueue(
+        anilistId: Int,
+        episode: Int,
+        totalEpisodes: Int?,
+    ) {
+        if (anilistId <= 0 || episode <= 0) return
+        val existing = state.value.firstOrNull { it.anilistId == anilistId }
+        val merged =
+            PendingAniListProgress(
+                anilistId = anilistId,
+                episode = maxOf(existing?.episode ?: 0, episode),
+                totalEpisodes = maxOf(existing?.totalEpisodes ?: 0, totalEpisodes ?: 0),
+            )
+        if (merged == existing) return
+        save(state.value.filterNot { it.anilistId == anilistId } + merged)
+    }
+
+    /** Drops the pending entry only when no newer episode was queued in the meantime. */
+    @Synchronized
+    fun acknowledge(
+        anilistId: Int,
+        episode: Int,
+    ) {
+        val next = state.value.filterNot { it.anilistId == anilistId && it.episode <= episode }
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun clear() {
+        if (state.value.isNotEmpty()) save(emptyList())
+    }
 }
 
 class AiringRepository(

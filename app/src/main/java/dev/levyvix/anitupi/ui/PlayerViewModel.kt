@@ -277,13 +277,22 @@ class PlayerViewModel(
     ) {
         if (!TrackingPolicy.shouldTrack(container.settings.state.value.incognito)) return
         if (!container.history.markWatched(request.source, request.animeUrl, episode.number)) return
-        val anilistId = request.anilistId ?: return
-        viewModelScope.launch {
-            container.anilistRepo.recordWatched(
-                mediaId = anilistId,
-                episode = episode.number,
-                totalEpisodes = request.totalEpisodes.takeIf { it > 0 },
-            )
+        val entry = container.history.find(request.source, request.animeUrl)
+        val anilistId =
+            request.anilistId
+                ?: entry?.anilistId
+                ?: container.anilistRepo.findMediaId(request.animeTitle)
+                ?: return
+        val totalEpisodes =
+            request.totalEpisodes.takeIf { it > 0 }
+                ?: entry?.totalEpisodes?.takeIf { it > 0 }
+        container.anilistRepo.queueWatched(
+            mediaId = anilistId,
+            episode = episode.number,
+            totalEpisodes = totalEpisodes,
+        )
+        container.appScope.launch {
+            container.anilistRepo.syncPending()
         }
     }
 

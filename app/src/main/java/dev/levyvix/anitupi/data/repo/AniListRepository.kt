@@ -6,16 +6,22 @@ import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AlViewer
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.model.AniListToken
+import dev.levyvix.anitupi.data.model.TextUtils
+import dev.levyvix.anitupi.playback.WatchProgressSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** AniList session: auth token, viewer profile and the user's anime lists. */
 class AniListRepository(
     private val client: AniListClient,
     private val auth: AuthRepository,
+    private val pending: PendingProgressRepository,
+    private val history: HistoryRepository,
 ) {
     val tokenState: StateFlow<AniListToken?> = auth.state
     val token: String? get() = auth.token
@@ -31,6 +37,9 @@ class AniListRepository(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val syncMutex = Mutex()
+    private var listsLoaded = false
 
     val isLoggedIn: Boolean get() = auth.token != null
 
@@ -74,10 +83,10 @@ class AniListRepository(
             }
         }
 
-    suspend fun refreshLists() =
+    suspend fun refreshLists(): Boolean =
         withContext(Dispatchers.IO) {
-            val token = auth.token ?: return@withContext
-            val userId = auth.state.value?.userId ?: _viewer.value?.id ?: return@withContext
+            val token = auth.token ?: return@withContext false
+            val userId = auth.state.value?.userId ?: _viewer.value?.id ?: return@withContext false
             _loading.value = true
             try {
                 val entries = client.userLists(token, userId)
@@ -88,9 +97,12 @@ class AniListRepository(
                             .sortedByDescending { it.updatedAt ?: 0L }
                     }
                 _lists.value = grouped
+                listsLoaded = true
                 _error.value = null
+                true
             } catch (e: Exception) {
                 _error.value = e.message
+                false
             } finally {
                 _loading.value = false
             }
@@ -99,7 +111,10 @@ class AniListRepository(
     suspend fun refresh() {
         if (!isLoggedIn) return
         refreshProfile()
-        refreshLists()
+        if (refreshLists()) {
+            enqueueLocalHistoryProgress()
+            if (drainPending()) refreshLists()
+        }
     }
 
     suspend fun media(id: Int): AlMedia? =
@@ -153,40 +168,100 @@ class AniListRepository(
             }
         }
 
-    /** Called after watching an episode; keeps the AniList progress in sync best-effort. */
-    suspend fun recordWatched(
+    /** Resolves an AniList ID from loaded lists when a legacy download has no ID. */
+    fun findMediaId(animeTitle: String): Int? {
+        val normalized = TextUtils.normalizeSourceTitle(animeTitle)
+        if (normalized.isBlank()) return null
+        return _lists.value.values
+            .flatten()
+            .firstOrNull { entry ->
+                val media = entry.media ?: return@firstOrNull false
+                media.searchTitles.any { TextUtils.normalizeSourceTitle(it) == normalized } ||
+                    TextUtils.normalizeSourceTitle(media.displayTitle) == normalized
+            }?.media
+            ?.id
+    }
+
+    /** Persists a watched episode so it is synced even if playback exits or goes offline. */
+    fun queueWatched(
         mediaId: Int,
         episode: Int,
         totalEpisodes: Int?,
     ) {
-        val token = auth.token ?: return
-        withContext(Dispatchers.IO) {
-            try {
-                val existing =
-                    _lists.value.values
-                        .flatten()
-                        .firstOrNull { it.media?.id == mediaId }
-                val current = existing?.progress ?: 0
-                val progress = maxOf(current, episode)
-                val status =
-                    when {
-                        totalEpisodes != null && totalEpisodes > 0 && progress >= totalEpisodes -> AlStatus.COMPLETED
-                        existing?.status == AlStatus.COMPLETED.raw && progress >= (totalEpisodes ?: Int.MAX_VALUE) -> AlStatus.COMPLETED
-                        else -> AlStatus.CURRENT
-                    }
-                client.saveEntry(token, mediaId, status, progress, null)
-                refreshLists()
-            } catch (e: Exception) {
-                _error.value = e.message
-            }
+        pending.enqueue(mediaId, episode, totalEpisodes)
+    }
+
+    fun hasPendingSync(): Boolean = pending.state.value.isNotEmpty()
+
+    /** Saves queued watches to AniList, keeping them for a later retry on failure. */
+    suspend fun syncPending(): Boolean {
+        val changed = drainPending()
+        if (changed) refreshLists()
+        return changed
+    }
+
+    private fun enqueueLocalHistoryProgress() {
+        val updates =
+            WatchProgressSync.updatesFromHistory(
+                entries = _lists.value.values.flatten(),
+                history = history.state.value,
+            )
+        for (update in updates) {
+            pending.enqueue(update.anilistId, update.episode, update.totalEpisodes)
         }
     }
+
+    private suspend fun drainPending(): Boolean =
+        withContext(Dispatchers.IO) {
+            val token = auth.token ?: return@withContext false
+            if (!listsLoaded && !refreshLists()) return@withContext false
+            syncMutex.withLock {
+                var savedAny = false
+                while (true) {
+                    val queued = pending.state.value.firstOrNull() ?: break
+                    val existing =
+                        _lists.value.values
+                            .flatten()
+                            .firstOrNull { it.media?.id == queued.anilistId }
+                    val totalEpisodes = queued.totalEpisodes.takeIf { it > 0 } ?: existing?.media?.totalEpisodes ?: 0
+                    val progress =
+                        WatchProgressSync.targetProgress(
+                            currentProgress = existing?.progress ?: 0,
+                            episode = queued.episode,
+                            totalEpisodes = totalEpisodes,
+                        )
+                    if (!WatchProgressSync.needsUpdate(existing, progress)) {
+                        pending.acknowledge(queued.anilistId, queued.episode)
+                        continue
+                    }
+                    val status =
+                        WatchProgressSync.targetStatus(
+                            existingStatus = existing?.status,
+                            progress = progress,
+                            totalEpisodes = totalEpisodes,
+                        )
+                    try {
+                        client.saveEntry(token, queued.anilistId, status, progress, null)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        _error.value = e.message
+                        break
+                    }
+                    pending.acknowledge(queued.anilistId, queued.episode)
+                    savedAny = true
+                }
+                savedAny
+            }
+        }
 
     fun logout() {
         auth.logout()
         _viewer.value = null
         _lists.value = emptyMap()
         _error.value = null
+        listsLoaded = false
+        pending.clear()
     }
 
     companion object {
