@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ fun HomeScreen(
     val updateState by viewModel.updateState.collectAsState()
     val lists by viewModel.lists.collectAsState()
     val colors = LocalAniColors.current
+    LaunchedEffect(Unit) { viewModel.syncPendingProgress() }
     val newEpisodes =
         remember(lists) {
             HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())

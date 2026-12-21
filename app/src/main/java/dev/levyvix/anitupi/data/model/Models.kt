@@ -106,6 +106,14 @@ data class HistoryEntry(
     val key: String get() = "$source|$animeUrl"
 }
 
+/** Pending AniList progress update kept until the server confirms it. */
+@Serializable
+data class PendingAniListProgress(
+    val anilistId: Int,
+    val episode: Int,
+    val totalEpisodes: Int = 0,
+)
+
 @Serializable
 data class AppSettings(
     val enabledPlugins: List<String>? = null,

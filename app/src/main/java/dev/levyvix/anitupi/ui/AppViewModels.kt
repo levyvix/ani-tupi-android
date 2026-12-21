@@ -183,6 +183,12 @@ class HomeViewModel(
         }
     }
 
+    /** Retries pending watch progress when the home screen becomes visible again. */
+    fun syncPendingProgress() {
+        if (!container.anilistRepo.isLoggedIn || !container.anilistRepo.hasPendingSync()) return
+        viewModelScope.launch { container.anilistRepo.syncPending() }
+    }
+
     fun surpriseMe(): AlMedia? {
         val pool = (_state.value.trending + _state.value.seasonal).distinctBy { it.id }
         if (pool.isEmpty()) return null
