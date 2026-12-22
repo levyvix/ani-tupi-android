@@ -34,6 +34,8 @@ data class DownloadMeta(
     val totalEpisodes: Int = 0,
     val headers: Map<String, String> = emptyMap(),
     val audio: String? = null,
+    val season: Int = 1,
+    val sourceParams: Map<String, String> = emptyMap(),
 )
 
 /** Cached media for a completed download, ready to be played through the shared cache. */
@@ -115,6 +117,8 @@ object DownloadActions {
         preferredPlayerUrl: String? = null,
         preferredHeaders: Map<String, String> = emptyMap(),
         audio: String? = null,
+        season: Int = 1,
+        sourceParams: Map<String, String> = emptyMap(),
     ): Result<String> =
         withContext(Dispatchers.IO) {
             try {
@@ -143,6 +147,8 @@ object DownloadActions {
                         totalEpisodes = totalEpisodes,
                         headers = chosenHeaders,
                         audio = AudioTrack.normalize(audio),
+                        season = season.coerceAtLeast(1),
+                        sourceParams = sourceParams,
                     )
                 val id = downloadId(animeTitle, episodeNumber, source, audio)
                 val builder =

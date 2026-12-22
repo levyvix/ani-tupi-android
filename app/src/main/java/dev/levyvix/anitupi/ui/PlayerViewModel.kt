@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
 import dev.levyvix.anitupi.data.model.AppSettings
+import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PlayerSource
@@ -53,6 +54,7 @@ class PlayerViewModel(
     val settings: StateFlow<AppSettings> = container.settings.state
 
     private var loadJob: Job? = null
+    private var offlineCatalog: List<Episode>? = null
     private var lastKnownPositionMs = 0L
     private var lastSavedPositionMs = 0L
     private var lastSavedDurationMs = 0L
@@ -67,6 +69,7 @@ class PlayerViewModel(
     }
 
     private fun start(request: PlaybackRequest) {
+        offlineCatalog = null
         val index = request.startIndex.coerceIn(0, (request.episodes.size - 1).coerceAtLeast(0))
         val defaultSpeed =
             container.settings.state.value.defaultPlaybackSpeed
@@ -103,64 +106,71 @@ class PlayerViewModel(
             )
         viewModelScope.launch {
             try {
+                var loadedCatalog: List<Episode>? = null
+                var catalogEpisode: Episode? = null
                 val sources =
-                    if (request.offline) {
-                        listOf(PlayerSource(episode.url))
-                    } else {
-                        withContext(Dispatchers.IO) {
-                            val offline =
-                                Downloads.findCompletedEpisode(
-                                    context = getApplication(),
-                                    source = request.source,
-                                    animeTitle = request.animeTitle,
-                                    animeUrl = request.animeUrl,
-                                    anilistId = request.anilistId,
-                                    episodeNumber = episode.number,
-                                    audio = episode.audio,
-                                )
-                            if (offline != null) {
-                                return@withContext listOf(
-                                    PlayerSource(
-                                        url = offline.url,
-                                        headers = offline.headers,
-                                        mimeType = offline.mimeType,
-                                    ),
-                                )
+                    withContext(Dispatchers.IO) {
+                        val offline =
+                            Downloads.findCompletedEpisode(
+                                context = getApplication(),
+                                source = request.source,
+                                animeTitle = request.animeTitle,
+                                animeUrl = request.animeUrl,
+                                anilistId = request.anilistId,
+                                episodeNumber = episode.number,
+                                audio = episode.audio,
+                            )
+                        if (offline != null) {
+                            return@withContext listOf(
+                                PlayerSource(
+                                    url = offline.url,
+                                    headers = offline.headers,
+                                    mimeType = offline.mimeType,
+                                ),
+                            )
+                        }
+                        if (request.offline) {
+                            val directUrl =
+                                episode.url.takeIf {
+                                    it.isNotBlank() && episode.number in request.offlineEpisodeNumbers
+                                }
+                            if (directUrl != null) {
+                                return@withContext listOf(PlayerSource(directUrl))
                             }
+                            val catalog =
+                                offlineCatalog ?: fetchOfflineCatalog(request, episode).also {
+                                    if (it.isNotEmpty()) offlineCatalog = it
+                                }
+                            loadedCatalog = catalog
+                            val target =
+                                catalog.firstOrNull {
+                                    it.number == episode.number && it.season == episode.season
+                                }
+                            catalogEpisode = target
+                            if (target != null) extractPlayerSources(listOf(target)) else emptyList()
+                        } else {
                             val key = "${episode.season}-${episode.number}"
                             val candidates =
                                 request.episodeCandidates[key]?.takeIf { it.isNotEmpty() }
                                     ?: listOf(episode)
-                            val collected = mutableListOf<PlayerSource>()
-                            // Same fallback as ani-tupi: try each source that has this episode,
-                            // in the official priority order, until one yields a playable URL.
-                            for (candidate in candidates) {
-                                try {
-                                    val found = container.anime.playerSources(candidate.source, candidate.url)
-                                    if (found.isNotEmpty()) {
-                                        collected.addAll(
-                                            found.map { source ->
-                                                if (source.mimeType != null || source.url.contains("m3u8")) {
-                                                    source
-                                                } else {
-                                                    source.copy(mimeType = Http.detectMimeType(source.url, source.headers))
-                                                }
-                                            },
-                                        )
-                                        break
-                                    }
-                                } catch (_: Exception) {
-                                    // try the next source in priority order
-                                }
-                            }
-                            collected
+                            extractPlayerSources(candidates)
                         }
                     }
+                val resolvedCatalog = loadedCatalog
+                val resolvedEpisode = catalogEpisode
+                if (request.offline && resolvedCatalog != null && resolvedEpisode != null) {
+                    applyOfflineCatalog(request, resolvedEpisode, resolvedCatalog)
+                }
                 if (sources.isEmpty()) {
                     _state.value =
                         _state.value.copy(
                             loading = false,
-                            error = "Nenhuma fonte reproduzível encontrada para este episódio",
+                            error =
+                                if (request.offline && loadedCatalog != null && catalogEpisode == null) {
+                                    "Episódio indisponível nesta fonte"
+                                } else {
+                                    "Nenhuma fonte reproduzível encontrada para este episódio"
+                                },
                         )
                 } else {
                     _state.value =
@@ -179,6 +189,83 @@ class PlayerViewModel(
                     )
             }
         }
+    }
+
+    private suspend fun fetchOfflineCatalog(
+        request: PlaybackRequest,
+        episode: Episode,
+    ): List<Episode> {
+        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        val season = episode.season.coerceAtLeast(1)
+        val episodes =
+            runCatching {
+                container.anime.episodes(
+                    source = request.source,
+                    animeTitle = request.animeTitle,
+                    animeUrl = request.animeUrl,
+                    params = request.sourceParams,
+                    fallbackSeason = season,
+                    audio = audio,
+                )
+            }.getOrNull().orEmpty()
+        return episodes.filter {
+            it.season == season &&
+                (AudioTrack.normalize(it.audio) ?: AudioTrack.LEGENDADO) == audio
+        }
+    }
+
+    private suspend fun extractPlayerSources(candidates: List<Episode>): List<PlayerSource> {
+        val collected = mutableListOf<PlayerSource>()
+        // Same fallback as ani-tupi: try each source that has this episode,
+        // in the official priority order, until one yields a playable URL.
+        for (candidate in candidates) {
+            if (candidate.url.isBlank()) continue
+            try {
+                val found = container.anime.playerSources(candidate.source, candidate.url)
+                if (found.isNotEmpty()) {
+                    collected.addAll(
+                        found.map { source ->
+                            if (source.mimeType != null || source.url.contains("m3u8")) {
+                                source
+                            } else {
+                                source.copy(mimeType = Http.detectMimeType(source.url, source.headers))
+                            }
+                        },
+                    )
+                    break
+                }
+            } catch (_: Exception) {
+                // try the next source in priority order
+            }
+        }
+        return collected
+    }
+
+    private fun applyOfflineCatalog(
+        request: PlaybackRequest,
+        resolvedEpisode: Episode,
+        catalog: List<Episode>,
+    ) {
+        val s = _state.value
+        val currentRequest = s.request ?: return
+        if (currentRequest.source != request.source || currentRequest.animeUrl != request.animeUrl) return
+        val mergedByNumber = LinkedHashMap<Int, Episode>()
+        for (catalogEpisode in catalog) mergedByNumber[catalogEpisode.number] = catalogEpisode
+        val currentByNumber = currentRequest.episodes.associateBy { it.number }
+        for (number in request.offlineEpisodeNumbers) {
+            currentByNumber[number]?.let { mergedByNumber[number] = it }
+        }
+        val merged = mergedByNumber.values.sortedBy { it.number }
+        val index = merged.indexOfFirst { it.number == resolvedEpisode.number }
+        if (index < 0) return
+        val episode = merged[index]
+        _state.value =
+            s.copy(
+                request = currentRequest.copy(episodes = merged),
+                episodeIndex = index,
+                episode = episode,
+            )
+        rememberCurrentEpisode(currentRequest, episode)
     }
 
     /** Remembers the episode being opened without marking it as watched yet. */

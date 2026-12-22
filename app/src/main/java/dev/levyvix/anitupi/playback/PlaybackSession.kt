@@ -20,6 +20,10 @@ data class PlaybackRequest(
     val episodeCandidates: Map<String, List<Episode>> = emptyMap(),
     /** Anime sequels offered when the last available episode finishes. */
     val sequels: List<RelatedAnime> = emptyList(),
+    /** Source params used to resolve episodes not downloaded when playing a download queue. */
+    val sourceParams: Map<String, String> = emptyMap(),
+    /** Episode numbers backed by a completed download in an offline queue. */
+    val offlineEpisodeNumbers: Set<Int> = emptySet(),
 )
 
 /** Hand-off between the detail screen and the player screen. */

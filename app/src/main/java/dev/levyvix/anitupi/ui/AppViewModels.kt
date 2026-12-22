@@ -23,6 +23,7 @@ import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
+import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.model.SearchHistory
@@ -33,6 +34,7 @@ import dev.levyvix.anitupi.data.plugins.ScraperPlugin
 import dev.levyvix.anitupi.download.DownloadMeta
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
+import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -733,6 +735,96 @@ class DownloadsViewModel(
                                 PlaybackProgress.isEpisodeWatched(entry, meta.episodeNumber)
                         }
                 }.map { it.id }
+
+        /**
+         * Builds the offline playback queue from the completed downloads of the same anime and
+         * audio plus online slots up to the known episode count, so the player can offer
+         * previous/next even when the next episode still needs to be extracted online.
+         */
+        fun offlinePlaybackRequest(
+            rows: List<Row>,
+            clicked: Row,
+        ): PlaybackRequest? {
+            val meta = clicked.meta ?: return null
+            val clickedAudio = Downloads.effectiveAudio(meta, clicked.uri)
+            val candidates =
+                (listOf(clicked) + rows)
+                    .distinctBy { it.id }
+                    .filter { it.state == Download.STATE_COMPLETED }
+                    .mapNotNull { row -> row.meta?.let { row to it } }
+                    .filter { (row, candidateMeta) ->
+                        Downloads.matchesDownloadedAnime(
+                            candidateMeta,
+                            animeTitle = meta.animeTitle,
+                            animeUrl = meta.animeUrl,
+                            anilistId = meta.anilistId,
+                        ) &&
+                            Downloads.effectiveAudio(candidateMeta, row.uri) == clickedAudio
+                    }
+            val selected =
+                candidates
+                    .groupBy { it.second.episodeNumber }
+                    .toSortedMap()
+                    .values
+                    .map { sameEpisode ->
+                        sameEpisode.firstOrNull { it.first.id == clicked.id }
+                            ?: sameEpisode.firstOrNull { it.second.source == meta.source }
+                            ?: sameEpisode.first()
+                    }
+            val downloadedByNumber = selected.associateBy { it.second.episodeNumber }
+            val maxDownloaded =
+                downloadedByNumber.keys.maxOrNull()
+                    ?: meta.episodeNumber.coerceAtLeast(1)
+            val declaredTotal = meta.totalEpisodes.coerceAtLeast(0)
+            val lastNumber =
+                if (declaredTotal > 0) {
+                    maxOf(declaredTotal, maxDownloaded)
+                } else {
+                    maxDownloaded + 1
+                }
+            val episodes =
+                (1..lastNumber).map { number ->
+                    val downloaded = downloadedByNumber[number]
+                    if (downloaded != null) {
+                        val (row, rowMeta) = downloaded
+                        Episode(
+                            number = rowMeta.episodeNumber,
+                            title = rowMeta.episodeTitle.ifBlank { "Episódio ${rowMeta.episodeNumber}" },
+                            url = row.uri,
+                            source = rowMeta.source,
+                            season = rowMeta.season.coerceAtLeast(1),
+                            audio = clickedAudio,
+                        )
+                    } else {
+                        Episode(
+                            number = number,
+                            title = "Episódio $number",
+                            url = "",
+                            source = meta.source,
+                            season = meta.season.coerceAtLeast(1),
+                            audio = clickedAudio,
+                        )
+                    }
+                }
+            val startIndex =
+                episodes
+                    .indexOfFirst { it.number == meta.episodeNumber }
+                    .takeIf { it >= 0 }
+                    ?: 0
+            return PlaybackRequest(
+                animeTitle = meta.animeTitle,
+                animeUrl = meta.animeUrl,
+                source = meta.source,
+                episodes = episodes,
+                startIndex = startIndex,
+                anilistId = meta.anilistId,
+                cover = meta.cover,
+                totalEpisodes = meta.totalEpisodes,
+                offline = true,
+                sourceParams = meta.sourceParams,
+                offlineEpisodeNumbers = downloadedByNumber.keys,
+            )
+        }
 
         /** Groups rows by anime title, sorts groups alphabetically and episodes by number. */
         fun groupRows(rows: List<Row>): List<DownloadGroup> =

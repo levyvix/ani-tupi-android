@@ -95,6 +95,8 @@ class AiringWorker(
                                 cover = media.cover,
                                 totalEpisodes = media.totalEpisodes,
                                 audio = episode.audio ?: wantedAudio,
+                                season = episode.season,
+                                sourceParams = binding.params,
                             )
                         if (result.isSuccess) {
                             queued++
