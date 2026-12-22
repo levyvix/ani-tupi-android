@@ -76,7 +76,10 @@ export JAVA_HOME=$HOME/.local/share/jdk/jdk-17.0.21.1+2
 export ANDROID_HOME=$HOME/Android/Sdk
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
 ```
+
+Ou rode tudo de uma vez com `./scripts/check.sh` (ktlint, testes, Android Lint e APK debug).
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -94,7 +97,7 @@ GPL-3.0, em linha com o projeto ani-tupi original.
 Mudanças entram por **pull request** para `main`:
 
 1. Crie uma branch descritiva (ex.: `feat/nome-da-feature`, `fix/nome-do-bug`).
-2. Abra a PR; o workflow **CI** roda `ktlintCheck`, testes unitários e `assembleDebug`.
+2. Abra a PR; o workflow **CI** roda `ktlintCheck`, testes unitários, `lintDebug` e `assembleDebug`.
 3. Espere os checks passarem e faça o **squash merge** da PR (o repositório só permite squash merge; commits de merge duplicam as notas do `release-please`).
 4. O merge em `main` atualiza a PR de release do `release-please`; ao mesclá-la, o workflow **Release** publica a versão seguinte e anexa o APK assinado.
 

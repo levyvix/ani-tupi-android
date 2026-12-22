@@ -14,6 +14,15 @@ class CloudflareChallengeException(
     url: String,
 ) : IOException("Cloudflare blockou a requisição ($url)")
 
+class HttpStatusException(
+    url: String,
+    val statusCode: Int,
+) : IOException("HTTP $statusCode em $url") {
+    /** Transient failures (429/408) are worth retrying; other 4xx responses are permanent. */
+    val isRetryable: Boolean
+        get() = statusCode !in 400..499 || statusCode == 408 || statusCode == 429
+}
+
 object Http {
     const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0"
@@ -44,7 +53,13 @@ object Http {
             .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
-    private val formMedia = "application/x-www-form-urlencoded; charset=UTF-8".toMediaType()
+    private val noRedirectClient: OkHttpClient by lazy {
+        client
+            .newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
 
     /** Raw request with retries. Returns response body as text. */
     fun request(
@@ -72,27 +87,31 @@ object Http {
                     builder.method(method, "".toRequestBody(jsonMedia))
                 }
                 val request = builder.build()
-                val clientToUse =
-                    if (followRedirects) {
-                        client
-                    } else {
-                        client
-                            .newBuilder()
-                            .followRedirects(false)
-                            .followSslRedirects(false)
-                            .build()
-                    }
+                val clientToUse = if (followRedirects) client else noRedirectClient
                 clientToUse.newCall(request).execute().use { response ->
                     if (response.code == 403 &&
                         response.header("cf-mitigated")?.lowercase() == "challenge"
                     ) {
                         throw CloudflareChallengeException(url)
                     }
-                    if (response.code == 404) throw IOException("HTTP 404 em $url")
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code} em $url")
+                    if (!response.isSuccessful) throw HttpStatusException(url, response.code)
                     return response.body?.string().orEmpty()
                 }
             } catch (e: CloudflareChallengeException) {
+                throw e
+            } catch (e: HttpStatusException) {
+                if (!e.isRetryable) throw e
+                lastError = e
+                if (attempt < attempts - 1) {
+                    try {
+                        Thread.sleep(350L * (attempt + 1))
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                // Malformed URLs cannot succeed on retry.
                 throw e
             } catch (e: Exception) {
                 lastError = e

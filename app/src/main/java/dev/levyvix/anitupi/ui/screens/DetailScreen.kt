@@ -48,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
@@ -81,6 +81,7 @@ import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 import org.jsoup.Jsoup
+import java.util.Locale
 
 @Composable
 fun DetailScreen(
@@ -90,8 +91,8 @@ fun DetailScreen(
     onPlay: () -> Unit,
     onOpenAnime: (Int) -> Unit = {},
 ) {
-    val state by viewModel.state.collectAsState()
-    val history by viewModel.history.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
     var showListDialog by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
@@ -664,8 +665,8 @@ private fun ScoreChip(
 
 private fun formatCompact(value: Int): String =
     when {
-        value >= 1_000_000 -> String.format("%.1fM", value / 1_000_000.0)
-        value >= 1_000 -> String.format("%.1fK", value / 1_000.0)
+        value >= 1_000_000 -> String.format(Locale.getDefault(), "%.1fM", value / 1_000_000.0)
+        value >= 1_000 -> String.format(Locale.getDefault(), "%.1fK", value / 1_000.0)
         else -> value.toString()
     }
 

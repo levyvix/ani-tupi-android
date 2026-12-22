@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.ui
 
 import android.app.Application
+import androidx.annotation.OptIn
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,7 @@ import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -157,11 +159,11 @@ class HomeViewModel(
             try {
                 val result =
                     withContext(Dispatchers.IO) {
-                        Triple(
-                            container.anilist.trending(),
-                            container.anilist.popularThisSeason(),
-                            container.anilist.airingNow(),
-                        )
+                        // The three AniList feeds are independent; fetch them concurrently.
+                        val trending = async { container.anilist.trending() }
+                        val seasonal = async { container.anilist.popularThisSeason() }
+                        val airing = async { container.anilist.airingNow() }
+                        Triple(trending.await(), seasonal.await(), airing.await())
                     }
                 _state.value =
                     _state.value.copy(
@@ -367,7 +369,7 @@ class LibraryViewModel(
                     score = score,
                 )
             _message.value = result.exceptionOrNull()?.message
-                ?: "${entry.media?.displayTitle.orEmpty()} atualizado"
+                ?: "${entry.media.displayTitle.orEmpty()} atualizado"
         }
     }
 
@@ -397,7 +399,7 @@ class LibraryViewModel(
     }
 }
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class DownloadsViewModel(
     application: Application,
 ) : AndroidViewModel(application) {
@@ -441,8 +443,10 @@ class DownloadsViewModel(
         pollJob =
             viewModelScope.launch {
                 while (isActive) {
-                    refresh()
-                    delay(1000)
+                    refreshNow()
+                    // Poll quickly only while something is moving; idle screens don't need 1 Hz DB reads.
+                    val active = _rows.value.any { Downloads.isActiveState(it.state) }
+                    delay(if (active) 1_000L else 3_000L)
                 }
             }
     }
@@ -453,45 +457,58 @@ class DownloadsViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            try {
-                val manager = Downloads.manager(getApplication())
-                val list =
-                    withContext(Dispatchers.IO) {
-                        val cursor = manager.downloadIndex.getDownloads()
-                        cursor.use { c ->
+        viewModelScope.launch { refreshNow() }
+    }
+
+    private suspend fun refreshNow() {
+        try {
+            val (rows, paused) =
+                withContext(Dispatchers.IO) {
+                    val manager = Downloads.manager(getApplication())
+                    val rows =
+                        manager.downloadIndex.getDownloads().use { cursor ->
                             buildList {
-                                while (c.moveToNext()) add(c.download)
+                                while (cursor.moveToNext()) {
+                                    val download = cursor.download
+                                    val meta =
+                                        runCatching {
+                                            Http.json.decodeFromString(
+                                                DownloadMeta.serializer(),
+                                                String(download.request.data),
+                                            )
+                                        }.getOrNull()
+                                    add(
+                                        Row(
+                                            id = download.request.id,
+                                            meta = meta,
+                                            state = download.state,
+                                            bytesDownloaded = download.bytesDownloaded,
+                                            contentLength = download.contentLength,
+                                            uri = download.request.uri.toString(),
+                                        ),
+                                    )
+                                }
                             }
                         }
-                    }
-                _paused.value = manager.downloadsPaused
-                _rows.value =
-                    list
-                        .map { d ->
-                            val meta =
-                                runCatching {
-                                    Http.json.decodeFromString(DownloadMeta.serializer(), String(d.request.data))
-                                }.getOrNull()
-                            Row(
-                                id = d.request.id,
-                                meta = meta,
-                                state = d.state,
-                                bytesDownloaded = d.bytesDownloaded,
-                                contentLength = d.contentLength,
-                                uri = d.request.uri.toString(),
-                            )
-                        }.sortedByDescending { it.state == Download.STATE_DOWNLOADING }
-            } catch (_: Exception) {
-                // ignore transient errors
-            }
+                    rows.sortedByDescending { it.state == Download.STATE_DOWNLOADING } to manager.downloadsPaused
+                }
+            _paused.value = paused
+            _rows.value = rows
+        } catch (_: Exception) {
+            // ignore transient errors
         }
     }
 
     fun togglePause() {
-        val manager = Downloads.manager(getApplication())
-        if (manager.downloadsPaused) manager.resumeDownloads() else manager.pauseDownloads()
-        _paused.value = manager.downloadsPaused
+        viewModelScope.launch {
+            val paused =
+                withContext(Dispatchers.IO) {
+                    val manager = Downloads.manager(getApplication())
+                    if (manager.downloadsPaused) manager.resumeDownloads() else manager.pauseDownloads()
+                    manager.downloadsPaused
+                }
+            _paused.value = paused
+        }
     }
 
     fun remove(id: String) {
@@ -701,7 +718,11 @@ class SettingsViewModel(
     fun setMaxParallel(value: Int) {
         val coerced = value.coerceIn(1, 8)
         container.settings.update { it.copy(maxParallelDownloads = coerced) }
-        Downloads.manager(getApplication()).setMaxParallelDownloads(coerced)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                Downloads.setMaxParallel(getApplication(), coerced)
+            }
+        }
     }
 
     fun setDownloadWifiOnly(enabled: Boolean) {

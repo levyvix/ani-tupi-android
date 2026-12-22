@@ -23,7 +23,7 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
   2. Navegue até a tela/fluxo afetado, capture screenshots e mostre ao usuário o que mudou.
   3. Peça a opinião/aprovação dele. **Só abra a pull request se o usuário aprovar.**
 - Depois da aprovação: nunca commitar direto em `main`; criar branch descritiva, abrir PR,
-  aguardar o workflow **CI** (ktlintCheck + testes + assembleDebug) passar e então fazer
+  aguardar o workflow **CI** (ktlintCheck + testes + lintDebug + assembleDebug) passar e então fazer
   **squash merge** da PR (commits de merge duplicam as notas do `release-please`).
 - O merge em `main` atualiza a PR de release do `release-please`; ao mesclá-la, o workflow
   **Release** publica a tag/notas e anexa o APK assinado.
@@ -33,7 +33,7 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 ## Qualidade
 
 - Antes de commitar, os hooks do pre-commit rodam `:app:ktlintFormat`, `:app:ktlintCheck`
-  e `:app:testDebugUnitTest`. Use `./scripts/check.sh` para rodar tudo de uma vez.
+  e `:app:testDebugUnitTest`. Use `./scripts/check.sh` para rodar tudo de uma vez (inclui `:app:lintDebug`).
 - `.editorconfig` é a fonte das regras do ktlint (inclusive nomes PascalCase em
   composables anotados com `@Composable`).
 - A rotina de update in-app fica em `data/update/UpdateManager.kt` e usa as releases

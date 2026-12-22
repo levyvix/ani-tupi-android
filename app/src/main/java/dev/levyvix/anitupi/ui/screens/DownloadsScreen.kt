@@ -36,11 +36,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.media3.exoplayer.offline.Download
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AudioTrack
+import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState
@@ -72,13 +73,13 @@ fun DownloadsScreen(
     onPlayOffline: (DownloadsViewModel.Row) -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
-    val rows by viewModel.rows.collectAsState()
-    val settings by viewModel.settings.collectAsState()
-    val paused by viewModel.paused.collectAsState()
-    val bindings by viewModel.bindings.collectAsState()
-    val lists by viewModel.lists.collectAsState()
-    val token by viewModel.token.collectAsState()
-    val message by viewModel.message.collectAsState()
+    val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val paused by viewModel.paused.collectAsStateWithLifecycle()
+    val bindings by viewModel.bindings.collectAsStateWithLifecycle()
+    val lists by viewModel.lists.collectAsStateWithLifecycle()
+    val token by viewModel.token.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
     var tab by rememberSaveable { mutableStateOf(0) }
     var expandedGroups by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -95,9 +96,9 @@ fun DownloadsScreen(
             if (uri != null) viewModel.restoreDownloads(uri)
         }
 
-    DisposableEffect(Unit) {
+    LifecycleResumeEffect(viewModel) {
         viewModel.startPolling()
-        onDispose { viewModel.stopPolling() }
+        onPauseOrDispose { viewModel.stopPolling() }
     }
     LaunchedEffect(message) {
         if (message != null) {
@@ -106,25 +107,24 @@ fun DownloadsScreen(
         }
     }
 
-    val activeRows =
-        rows.filter {
-            it.state == Download.STATE_DOWNLOADING ||
-                it.state == Download.STATE_QUEUED ||
-                it.state == Download.STATE_STOPPED ||
-                it.state == Download.STATE_RESTARTING
+    val (activeRows, failedRows, completedRows) =
+        remember(rows) {
+            Triple(
+                rows.filter { Downloads.isActiveState(it.state) },
+                rows.filter { it.state == Downloads.STATE_FAILED },
+                rows.filter { it.state == Downloads.STATE_COMPLETED },
+            )
         }
-    val failedRows = rows.filter { it.state == Download.STATE_FAILED }
-    val completedRows = rows.filter { it.state == Download.STATE_COMPLETED }
-    val activeGroups = DownloadsViewModel.groupRows(activeRows)
-    val failedGroups = DownloadsViewModel.groupRows(failedRows)
-    val completedGroups = DownloadsViewModel.groupRows(completedRows)
+    val activeGroups = remember(activeRows) { DownloadsViewModel.groupRows(activeRows) }
+    val failedGroups = remember(failedRows) { DownloadsViewModel.groupRows(failedRows) }
+    val completedGroups = remember(completedRows) { DownloadsViewModel.groupRows(completedRows) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Downloads", "Assista offline e acompanhe episódios em lançamento.")
+            ScreenTitle("Downloads", subtitle = "Assista offline e acompanhe episódios em lançamento.")
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
@@ -493,10 +493,10 @@ private fun activeGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String
     val counts = group.rows.groupingBy { it.state }.eachCount()
     val parts =
         buildList {
-            counts[Download.STATE_DOWNLOADING]?.let { add("$it baixando") }
-            counts[Download.STATE_QUEUED]?.let { add("$it na fila") }
-            counts[Download.STATE_STOPPED]?.let { add(if (it == 1) "pausado" else "$it pausados") }
-            counts[Download.STATE_RESTARTING]?.let { add("$it reiniciando") }
+            counts[Downloads.STATE_DOWNLOADING]?.let { add("$it baixando") }
+            counts[Downloads.STATE_QUEUED]?.let { add("$it na fila") }
+            counts[Downloads.STATE_STOPPED]?.let { add(if (it == 1) "pausado" else "$it pausados") }
+            counts[Downloads.STATE_RESTARTING]?.let { add("$it reiniciando") }
         }
     val base = episodeCountLabel(group.rows.size)
     return if (parts.isEmpty()) base else "$base · ${parts.joinToString(" · ")}"
@@ -512,11 +512,11 @@ private fun downloadStateLabel(
     percent: Int,
 ): String =
     when (state) {
-        Download.STATE_DOWNLOADING -> "$percent% · baixando"
-        Download.STATE_QUEUED -> "Na fila"
-        Download.STATE_STOPPED -> "Pausado"
-        Download.STATE_FAILED -> "Falhou"
-        Download.STATE_RESTARTING -> "Reiniciando"
+        Downloads.STATE_DOWNLOADING -> "$percent% · baixando"
+        Downloads.STATE_QUEUED -> "Na fila"
+        Downloads.STATE_STOPPED -> "Pausado"
+        Downloads.STATE_FAILED -> "Falhou"
+        Downloads.STATE_RESTARTING -> "Reiniciando"
         else -> "Aguardando"
     }
 
@@ -622,10 +622,10 @@ private fun ActiveGroupRow(
                 Text(
                     "$stateLabel" + (audioLabel?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (row.state == Download.STATE_FAILED) colors.danger else colors.textWeak,
+                    color = if (row.state == Downloads.STATE_FAILED) colors.danger else colors.textWeak,
                 )
             }
-            if (onRetry != null && row.state == Download.STATE_FAILED) {
+            if (onRetry != null && row.state == Downloads.STATE_FAILED) {
                 IconButton(onClick = onRetry, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Refresh, "Tentar novamente", tint = colors.accent, modifier = Modifier.size(21.dp))
                 }

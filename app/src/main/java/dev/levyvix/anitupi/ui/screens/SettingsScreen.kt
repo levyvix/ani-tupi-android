@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.update.UpdateState
@@ -61,10 +61,10 @@ import dev.levyvix.anitupi.ui.theme.LocalAniColors
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
-    val settings by viewModel.settings.collectAsState()
-    val token by viewModel.token.collectAsState()
-    val message by viewModel.message.collectAsState()
-    val updateState by viewModel.updateState.collectAsState()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val token by viewModel.token.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
 
     // Ao voltar da tela de permissão "instalar apps desconhecidos", retoma a instalação.
@@ -93,7 +93,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Ajustes", "Aparência, conta, fontes e downloads.")
+            ScreenTitle("Ajustes", subtitle = "Aparência, conta, fontes e downloads.")
             Spacer(Modifier.height(16.dp))
             if (message != null) {
                 HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {

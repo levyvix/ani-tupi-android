@@ -1,5 +1,3 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
-
 package dev.levyvix.anitupi.ui.screens
 
 import android.app.Activity
@@ -9,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,7 +59,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,10 +84,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -105,7 +106,10 @@ import dev.levyvix.anitupi.ui.components.PrimaryButton
 import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private tailrec fun Context.playerActivity(): Activity? =
     when (this) {
@@ -115,13 +119,14 @@ private tailrec fun Context.playerActivity(): Activity? =
     }
 
 @Composable
+@OptIn(UnstableApi::class)
 fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onOpenAnime: (Int) -> Unit = {},
 ) {
-    val state by viewModel.state.collectAsState()
-    val settings by viewModel.settings.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val skipIntroSeconds = IntroSkip.sanitize(settings.introSkipSeconds)
     val colors = LocalAniColors.current
     val context = LocalContext.current
@@ -272,7 +277,10 @@ fun PlayerScreen(
             isBuffering = true
             return@LaunchedEffect
         }
-        val dataSource = Downloads.playbackDataSourceFactory(context, source.headers)
+        val dataSource =
+            withContext(Dispatchers.IO) {
+                Downloads.playbackDataSourceFactory(context, source.headers)
+            }
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSource)
         val builder = MediaItem.Builder().setUri(source.url)
         val mime = source.mimeType
@@ -335,16 +343,18 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(player, source) {
+    LaunchedEffect(player, source, lifecycleOwner) {
         if (source == null) return@LaunchedEffect
-        while (true) {
-            val currentPosition = player.currentPosition.coerceAtLeast(0)
-            if (scrubPosition == null) {
-                positionMs = currentPosition
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val currentPosition = player.currentPosition.coerceAtLeast(0)
+                if (scrubPosition == null) {
+                    positionMs = currentPosition
+                }
+                durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
+                viewModel.onPlaybackProgress(currentPosition, durationMs)
+                delay(400)
             }
-            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
-            viewModel.onPlaybackProgress(currentPosition, durationMs)
-            delay(400)
         }
     }
 
@@ -876,7 +886,11 @@ fun PlayerScreen(
             },
             text = {
                 LazyColumn(Modifier.height(360.dp)) {
-                    itemsIndexed(request?.episodes.orEmpty()) { index, episode ->
+                    val episodes = request?.episodes.orEmpty()
+                    itemsIndexed(
+                        items = episodes,
+                        key = { index, episode -> "$index-${episode.season}-${episode.number}-${episode.audio}-${episode.url}" },
+                    ) { index, episode ->
                         val current = index == state.episodeIndex
                         Row(
                             Modifier
@@ -1144,9 +1158,9 @@ private fun formatTime(ms: Long): String {
     val minutes = (totalSeconds / 60) % 60
     val hours = totalSeconds / 3600
     return if (hours > 0) {
-        String.format("%d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format("%02d:%02d", minutes, seconds)
+        String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 }
 

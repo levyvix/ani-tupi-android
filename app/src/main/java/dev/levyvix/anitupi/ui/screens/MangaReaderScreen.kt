@@ -20,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.ui.MangaReaderViewModel
 import dev.levyvix.anitupi.ui.components.EmptyState
@@ -40,7 +40,7 @@ fun MangaReaderScreen(
     viewModel: MangaReaderViewModel,
     onBack: () -> Unit,
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
     val listState = rememberLazyListState()
     val pages = state.pages
@@ -111,7 +111,10 @@ fun MangaReaderScreen(
                         state = listState,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        itemsIndexed(pages) { index, url ->
+                        itemsIndexed(
+                            items = pages,
+                            key = { index, url -> "$index-$url" },
+                        ) { index, url ->
                             AsyncImage(
                                 model = url,
                                 contentDescription = "Página ${index + 1}",

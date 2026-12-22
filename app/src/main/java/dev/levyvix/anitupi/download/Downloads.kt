@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
@@ -38,7 +39,25 @@ object DownloadNetworkPolicy {
 object Downloads {
     const val CHANNEL_ID = "downloads"
     const val NOTIFICATION_ID = 4201
+
+    // Media3 download states are experimental; expose stable constants for Compose/UI code.
+    const val STATE_DOWNLOADING = Download.STATE_DOWNLOADING
+    const val STATE_QUEUED = Download.STATE_QUEUED
+    const val STATE_STOPPED = Download.STATE_STOPPED
+    const val STATE_FAILED = Download.STATE_FAILED
+    const val STATE_RESTARTING = Download.STATE_RESTARTING
+    const val STATE_COMPLETED = Download.STATE_COMPLETED
+
+    /** States that still need progress UI updates (downloading, queued, paused by requirements or restarting). */
+    fun isActiveState(state: Int): Boolean =
+        state == STATE_DOWNLOADING ||
+            state == STATE_QUEUED ||
+            state == STATE_STOPPED ||
+            state == STATE_RESTARTING
+
     private const val MAX_CACHE_BYTES = 8L * 1024 * 1024 * 1024
+    private const val MIN_PARALLEL = 1
+    private const val MAX_PARALLEL = 8
 
     @Volatile
     private var downloadManager: DownloadManager? = null
@@ -48,6 +67,12 @@ object Downloads {
 
     @Volatile
     private var databaseProvider: StandaloneDatabaseProvider? = null
+
+    @Volatile
+    private var wifiOnly = false
+
+    @Volatile
+    private var maxParallel = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoredIds: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
@@ -116,6 +141,8 @@ object Downloads {
         databaseProvider = db
         simpleCache = cache
         downloadManager = manager
+        manager.setRequirements(requirementFor(wifiOnly))
+        manager.setMaxParallelDownloads(maxParallel.coerceIn(MIN_PARALLEL, MAX_PARALLEL))
         scope.launch {
             val existing = mutableListOf<Download>()
             runCatching {
@@ -144,18 +171,50 @@ object Downloads {
         return simpleCache!!
     }
 
-    /** Applies the network requirement to the download manager; safe before or after [init]. */
+    /**
+     * Stores download preferences without initializing Media3's cache/database on the
+     * caller thread (usually the main thread during app start). When the manager is
+     * already initialized, the preferences are applied immediately.
+     */
+    @Synchronized
+    fun configure(
+        context: Context,
+        wifiOnly: Boolean,
+        maxParallel: Int,
+    ) {
+        this.wifiOnly = wifiOnly
+        this.maxParallel = maxParallel.coerceIn(MIN_PARALLEL, MAX_PARALLEL)
+        val manager = downloadManager ?: return
+        manager.setRequirements(requirementFor(wifiOnly))
+        manager.setMaxParallelDownloads(this.maxParallel)
+    }
+
+    private fun requirementFor(wifiOnly: Boolean): Requirements =
+        if (DownloadNetworkPolicy.usesUnmetered(wifiOnly)) {
+            Requirements(Requirements.NETWORK_UNMETERED)
+        } else {
+            Requirements(Requirements.NETWORK)
+        }
+
+    /** Applies the network requirement without creating the download manager on first use. */
+    @Synchronized
     fun setWifiOnly(
         context: Context,
         enabled: Boolean,
     ) {
-        val requirement =
-            if (DownloadNetworkPolicy.usesUnmetered(enabled)) {
-                Requirements(Requirements.NETWORK_UNMETERED)
-            } else {
-                Requirements(Requirements.NETWORK)
-            }
-        manager(context.applicationContext).setRequirements(requirement)
+        this.wifiOnly = enabled
+        downloadManager?.setRequirements(requirementFor(enabled))
+    }
+
+    /** Applies the parallel download limit without creating the download manager on first use. */
+    @Synchronized
+    fun setMaxParallel(
+        context: Context,
+        value: Int,
+    ) {
+        val coerced = value.coerceIn(MIN_PARALLEL, MAX_PARALLEL)
+        this.maxParallel = coerced
+        downloadManager?.setMaxParallelDownloads(coerced)
     }
 
     /** Finds a completed download matching the anime/episode/audio so playback can use the cached media. */
@@ -357,7 +416,9 @@ object Downloads {
                 CHANNEL_ID,
                 context.getString(R.string.download_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
-            )
+            ).apply {
+                description = context.getString(R.string.download_channel_description)
+            }
         manager.createNotificationChannel(channel)
     }
 }
@@ -369,11 +430,25 @@ class AniTupiDownloadService :
         500L,
         Downloads.CHANNEL_ID,
         R.string.download_channel_name,
-        R.drawable.ic_notification_torii,
+        R.string.download_channel_description,
     ) {
     override fun onCreate() {
         super.onCreate()
         Downloads.init(applicationContext)
+    }
+
+    /**
+     * Android 15+ limits dataSync foreground services to six hours. Stop gracefully instead
+     * of letting the system crash the service; Media3 keeps the download queue persisted.
+     */
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            super.onTimeout(startId, fgsType)
+        }
+        stopSelf(startId)
     }
 
     override fun getDownloadManager(): DownloadManager = Downloads.manager(applicationContext)

@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +39,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.manga.MangaFormat
 import dev.levyvix.anitupi.data.manga.MangaHistoryEntry
 import dev.levyvix.anitupi.data.manga.MangaSummary
@@ -61,8 +61,8 @@ fun MangaScreen(
     onBack: () -> Unit,
     onOpenManga: (String) -> Unit,
 ) {
-    val state by viewModel.state.collectAsState()
-    val history by viewModel.mangaHistory.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.mangaHistory.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
     val focusManager = LocalFocusManager.current
 

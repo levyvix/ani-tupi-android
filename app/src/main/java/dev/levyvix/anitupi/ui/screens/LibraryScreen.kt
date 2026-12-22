@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlStatus
@@ -78,21 +78,24 @@ import dev.levyvix.anitupi.ui.components.SecondaryButton
 import dev.levyvix.anitupi.ui.components.SectionHeader
 import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
+import java.util.Locale
+
+private fun formatScore(value: Double): String = String.format(Locale.getDefault(), "%.0f", value)
 
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenAnime: (Int) -> Unit,
 ) {
-    val token by viewModel.token.collectAsState()
-    val viewer by viewModel.viewer.collectAsState()
-    val lists by viewModel.lists.collectAsState()
-    val loading by viewModel.loading.collectAsState()
-    val error by viewModel.error.collectAsState()
-    val selected by viewModel.selected.collectAsState()
-    val message by viewModel.message.collectAsState()
-    val loggingIn by viewModel.loggingIn.collectAsState()
-    val loginError by viewModel.loginError.collectAsState()
+    val token by viewModel.token.collectAsStateWithLifecycle()
+    val viewer by viewModel.viewer.collectAsStateWithLifecycle()
+    val lists by viewModel.lists.collectAsStateWithLifecycle()
+    val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val selected by viewModel.selected.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val loggingIn by viewModel.loggingIn.collectAsStateWithLifecycle()
+    val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val colors = LocalAniColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -126,7 +129,7 @@ fun LibraryScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Biblioteca", "Sua lista do AniList sincronizada com o que você assiste.")
+            ScreenTitle("Biblioteca", subtitle = "Sua lista do AniList sincronizada com o que você assiste.")
             Spacer(Modifier.height(16.dp))
         }
 
@@ -255,7 +258,7 @@ fun LibraryScreen(
                                 ProfileStat("animes", stats.count?.toString() ?: "–")
                                 ProfileStat("episódios", stats.episodesWatched?.toString() ?: "–")
                                 ProfileStat("dias", ((stats.minutesWatched ?: 0) / 1440).toString())
-                                ProfileStat("média", stats.meanScore?.let { String.format("%.0f", it) } ?: "–")
+                                ProfileStat("média", stats.meanScore?.let { formatScore(it) } ?: "–")
                             }
                         }
                     }
@@ -613,7 +616,7 @@ private fun LibraryEntryRow(
                 if (score > 0) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "Sua nota: ${String.format("%.0f", score / 10.0)}/10",
+                        "Sua nota: ${formatScore(score / 10.0)}/10",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textTertiary,
                     )

@@ -1,6 +1,8 @@
 package dev.levyvix.anitupi
 
 import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.manga.MangaClient
 import dev.levyvix.anitupi.data.net.Http
@@ -22,7 +24,13 @@ import dev.levyvix.anitupi.playback.PlaybackSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
+@OptIn(UnstableApi::class)
 class AppContainer(
     context: Context,
 ) {
@@ -30,6 +38,13 @@ class AppContainer(
     private val prefs = appContext.getSharedPreferences("ani_tupi", Context.MODE_PRIVATE)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val settings = SettingsRepository(prefs)
+
+    /** Only theme changes should recompose the root activity/NavHost. */
+    val themeMode: StateFlow<String> =
+        settings.state
+            .map { it.theme }
+            .distinctUntilChanged()
+            .stateIn(appScope, SharingStarted.Eagerly, settings.state.value.theme)
     val history = HistoryRepository(prefs)
     val pendingProgress = PendingProgressRepository(prefs)
     val manga = MangaClient()
@@ -45,8 +60,11 @@ class AppContainer(
     val updates = UpdateManager(appContext, settings)
 
     init {
-        Downloads.init(appContext)
-        Downloads.setWifiOnly(appContext, settings.state.value.downloadWifiOnly)
+        Downloads.configure(
+            appContext,
+            wifiOnly = settings.state.value.downloadWifiOnly,
+            maxParallel = settings.state.value.maxParallelDownloads,
+        )
         Downloads.onCompleted = { request ->
             runCatching {
                 val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))

@@ -3,4 +3,4 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-./scripts/gradlew.sh :app:ktlintCheck :app:testDebugUnitTest :app:assembleDebug --console=plain "$@"
+./scripts/gradlew.sh :app:ktlintCheck :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain "$@"
