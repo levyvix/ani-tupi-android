@@ -593,8 +593,10 @@ class DetailViewModel(
                     episodeTitle = episode.title,
                     anilistId = s.media?.id,
                     cover = s.media?.cover,
-                    totalEpisodes = s.media?.totalEpisodes ?: s.episodes.size,
+                    totalEpisodes = s.media?.totalEpisodes?.takeIf { it > 0 } ?: s.episodes.size,
                     audio = episode.audio,
+                    season = episode.season,
+                    sourceParams = source.params,
                 )
             val current = _state.value
             val newDownloading = current.downloading - episode.number

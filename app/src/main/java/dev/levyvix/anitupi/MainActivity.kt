@@ -66,9 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.levyvix.anitupi.data.anilist.BrowsePreset
-import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.playback.PlaybackProgress
-import dev.levyvix.anitupi.playback.PlaybackRequest
 import dev.levyvix.anitupi.ui.BrowseViewModel
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.DownloadsViewModel
@@ -263,29 +261,10 @@ private fun AniTupiAppUi(container: AppContainer) {
                             pluginNames = pluginNames,
                             onOpenAnime = { id -> navController.navigate("anime/$id") },
                             onPlayOffline = { row ->
-                                val meta = row.meta ?: return@DownloadsScreen
-                                container.playback.play(
-                                    PlaybackRequest(
-                                        animeTitle = meta.animeTitle,
-                                        animeUrl = meta.animeUrl,
-                                        source = meta.source,
-                                        episodes =
-                                            listOf(
-                                                Episode(
-                                                    number = meta.episodeNumber,
-                                                    title = meta.episodeTitle.ifBlank { "Episódio ${meta.episodeNumber}" },
-                                                    url = row.uri,
-                                                    source = meta.source,
-                                                    audio = meta.audio,
-                                                ),
-                                            ),
-                                        startIndex = 0,
-                                        anilistId = meta.anilistId,
-                                        cover = meta.cover,
-                                        totalEpisodes = meta.totalEpisodes,
-                                        offline = true,
-                                    ),
-                                )
+                                val request =
+                                    DownloadsViewModel.offlinePlaybackRequest(vm.rows.value, row)
+                                        ?: return@DownloadsScreen
+                                container.playback.play(request)
                                 navController.navigate("player")
                             },
                             onOpenLibrary = { selectTab("library") },

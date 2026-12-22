@@ -1,0 +1,170 @@
+package dev.levyvix.anitupi
+
+import androidx.media3.exoplayer.offline.Download
+import dev.levyvix.anitupi.data.model.AudioTrack
+import dev.levyvix.anitupi.download.DownloadMeta
+import dev.levyvix.anitupi.ui.DownloadsViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OfflinePlaybackQueueTest {
+    private fun row(
+        id: String,
+        episode: Int,
+        title: String = "Anime A",
+        animeUrl: String = "https://example.com/anime-a",
+        source: String = "fonte-a",
+        audio: String? = AudioTrack.LEGENDADO,
+        episodeTitle: String = "Episódio $episode",
+        state: Int = Download.STATE_COMPLETED,
+        anilistId: Int? = null,
+        totalEpisodes: Int = 0,
+        season: Int = 1,
+        sourceParams: Map<String, String> = emptyMap(),
+    ) = DownloadsViewModel.Row(
+        id = id,
+        meta =
+            DownloadMeta(
+                animeTitle = title,
+                animeUrl = animeUrl,
+                episodeNumber = episode,
+                episodeTitle = episodeTitle,
+                source = source,
+                anilistId = anilistId,
+                audio = audio,
+                totalEpisodes = totalEpisodes,
+                season = season,
+                sourceParams = sourceParams,
+            ),
+        state = state,
+        bytesDownloaded = 1L,
+        contentLength = 1L,
+        uri = "https://cdn.example.com/$id.m3u8",
+    )
+
+    @Test
+    fun buildsQueueFromCompletedDownloadsOfSameAnimeAndAudio() {
+        val rows =
+            listOf(
+                row("ep3", episode = 3, episodeTitle = "O fim"),
+                row("ep1", episode = 1, episodeTitle = ""),
+                row("ep2-dub", episode = 2, audio = AudioTrack.DUBLADO),
+                row("other-anime", episode = 2, title = "Anime B", animeUrl = "https://example.com/b"),
+                row("ep2-failed", episode = 2, state = Download.STATE_FAILED),
+                row(
+                    "ep2",
+                    episode = 2,
+                    totalEpisodes = 6,
+                    sourceParams = mapOf("anime_id" to "42"),
+                ),
+                row("ep4-legacy", episode = 4, audio = null),
+            )
+
+        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first { it.id == "ep2" })
+        assertNotNull(request)
+        request!!
+        assertTrue(request.offline)
+        assertEquals("Anime A", request.animeTitle)
+        assertEquals("https://example.com/anime-a", request.animeUrl)
+        assertEquals("fonte-a", request.source)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), request.episodes.map { it.number })
+        val downloadedUrls =
+            request.episodes.take(4).map { it.url.substringAfterLast('/').substringBefore('.') }
+        assertEquals(listOf("ep1", "ep2", "ep3", "ep4-legacy"), downloadedUrls)
+        assertEquals("", request.episodes[4].url)
+        assertEquals("", request.episodes[5].url)
+        assertEquals(setOf(1, 2, 3, 4), request.offlineEpisodeNumbers)
+        assertEquals(mapOf("anime_id" to "42"), request.sourceParams)
+        assertEquals(1, request.startIndex)
+        assertEquals("Episódio 1", request.episodes[0].title)
+        assertEquals("O fim", request.episodes[2].title)
+        assertEquals("Episódio 5", request.episodes[4].title)
+        assertEquals(AudioTrack.LEGENDADO, request.episodes[3].audio)
+        assertTrue(request.startIndex < request.episodes.lastIndex)
+    }
+
+    @Test
+    fun offersNextEpisodeOnlineWhenOnlyTheCurrentEpisodeIsDownloaded() {
+        val rows = listOf(row("ep1", episode = 1, totalEpisodes = 12))
+
+        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        assertNotNull(request)
+        request!!
+        assertEquals((1..12).toList(), request.episodes.map { it.number })
+        assertEquals(0, request.startIndex)
+        val firstUrl = request.episodes.first().url
+        assertEquals("ep1", firstUrl.substringAfterLast('/').substringBefore('.'))
+        assertEquals("", request.episodes[1].url)
+        assertEquals(setOf(1), request.offlineEpisodeNumbers)
+        assertTrue(request.startIndex < request.episodes.lastIndex)
+    }
+
+    @Test
+    fun unknownTotalStillOffersNextOnlineSlot() {
+        val rows = listOf(row("ep5", episode = 5, totalEpisodes = 0))
+
+        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        assertNotNull(request)
+        request!!
+        assertEquals((1..6).toList(), request.episodes.map { it.number })
+        assertEquals(4, request.startIndex)
+        assertEquals("", request.episodes[5].url)
+        assertTrue(request.startIndex < request.episodes.lastIndex)
+    }
+
+    @Test
+    fun doesNotMixAudioVariantsWhenBuildingQueue() {
+        val rows =
+            listOf(
+                row("ep1", episode = 1, audio = AudioTrack.LEGENDADO, totalEpisodes = 2),
+                row("ep2-dub", episode = 2, audio = AudioTrack.DUBLADO),
+            )
+
+        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        assertNotNull(request)
+        assertEquals(listOf(1, 2), request!!.episodes.map { it.number })
+        assertEquals(0, request.startIndex)
+        assertEquals(setOf(1), request.offlineEpisodeNumbers)
+        assertEquals("", request.episodes[1].url)
+        assertEquals(AudioTrack.LEGENDADO, request.episodes[1].audio)
+        assertFalse(request.episodes[1].url.contains("ep2-dub"))
+    }
+
+    @Test
+    fun keepsClickedEpisodeWhenTheSameEpisodeWasDownloadedFromAnotherSource() {
+        val rows =
+            listOf(
+                row("ep2-a", episode = 2, source = "fonte-a"),
+                row("ep2-b", episode = 2, source = "fonte-b", totalEpisodes = 3),
+                row("ep3-b", episode = 3, source = "fonte-b"),
+            )
+        val clicked = rows.first { it.id == "ep2-b" }
+
+        val request = DownloadsViewModel.offlinePlaybackRequest(rows, clicked)
+        assertNotNull(request)
+        assertEquals(listOf(1, 2, 3), request!!.episodes.map { it.number })
+        assertEquals(listOf("ep2-b", "ep3-b"), request.episodes.drop(1).map { it.url.substringAfterLast('/').substringBefore('.') })
+        assertEquals("fonte-b", request.episodes[1].source)
+        assertEquals(setOf(2, 3), request.offlineEpisodeNumbers)
+        assertEquals(1, request.startIndex)
+        assertFalse(request.episodes[1].url.contains("ep2-a"))
+    }
+
+    @Test
+    fun clickedRowWithoutMetadataCannotBuildRequest() {
+        val row =
+            DownloadsViewModel.Row(
+                id = "unknown",
+                meta = null,
+                state = Download.STATE_COMPLETED,
+                bytesDownloaded = 1L,
+                contentLength = 1L,
+                uri = "https://cdn.example.com/unknown.m3u8",
+            )
+        assertNull(DownloadsViewModel.offlinePlaybackRequest(listOf(row), row))
+    }
+}
