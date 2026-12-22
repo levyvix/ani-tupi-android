@@ -1,7 +1,7 @@
 package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.manga.MangaClient
-import dev.levyvix.anitupi.data.manga.MangaFormat
+import dev.levyvix.anitupi.domain.MangaFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

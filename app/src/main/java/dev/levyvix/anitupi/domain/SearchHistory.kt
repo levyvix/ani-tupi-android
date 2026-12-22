@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
 
 /** Pure list helpers for local recent-search history. */
 object SearchHistory {

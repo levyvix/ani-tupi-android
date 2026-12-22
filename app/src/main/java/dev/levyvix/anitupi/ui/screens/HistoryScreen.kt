@@ -34,8 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.model.HistoryEntry
-import dev.levyvix.anitupi.playback.HistorySummary
-import dev.levyvix.anitupi.playback.PlaybackProgress
+import dev.levyvix.anitupi.domain.HistorySummary
+import dev.levyvix.anitupi.domain.PlaybackProgress
 import dev.levyvix.anitupi.ui.HistoryViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState

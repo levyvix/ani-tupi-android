@@ -3,8 +3,8 @@ package dev.levyvix.anitupi
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlTitle
-import dev.levyvix.anitupi.data.model.LibrarySort
-import dev.levyvix.anitupi.data.model.LibrarySortMode
+import dev.levyvix.anitupi.domain.LibrarySort
+import dev.levyvix.anitupi.domain.LibrarySortMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue

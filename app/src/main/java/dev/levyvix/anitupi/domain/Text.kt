@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
 
 import java.text.Normalizer
 import java.util.Locale
@@ -120,6 +120,8 @@ object TextUtils {
 
 /** Ranking used to order multi-source search results (best match first). */
 object SearchRanking {
+    const val MATCH_THRESHOLD = 60
+
     fun rank(
         query: String,
         title: String,

@@ -1,5 +1,10 @@
 package dev.levyvix.anitupi.data.model
 
+import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.EpisodeRules
+import dev.levyvix.anitupi.domain.IntroSkip
+import dev.levyvix.anitupi.domain.SettingsRules
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,7 +24,7 @@ data class ScrapedEpisodes(
     val season: Int = 1,
     val audio: String? = null,
 ) {
-    fun isValid(): Boolean = source.isNotBlank() && titles.size == urls.size && urls.all { it.startsWith("http") }
+    fun isValid(): Boolean = EpisodeRules.isValid(this)
 }
 
 @Serializable
@@ -56,25 +61,15 @@ data class RelatedAnime(
     val status: String? = null,
     val episodes: Int? = null,
 ) {
-    val isSeries: Boolean get() = format == "TV" || format == "TV_SHORT" || format == "ONA"
+    val isSeries: Boolean get() = DetailRules.isSeries(format)
 
     /** Only TV/ONA sequels and prequels are seasons; sequel movies stay under related. */
-    val isSeason: Boolean
-        get() = isSeries && (relationType == "SEQUEL" || relationType == "PREQUEL")
+    val isSeason: Boolean get() = DetailRules.isSeason(format, relationType)
 
-    val isReleased: Boolean get() = status != "NOT_YET_RELEASED"
+    val isReleased: Boolean get() = DetailRules.isReleased(status)
 
     /** Short label for the link; season relations read naturally as next/previous season. */
-    val relationLabel: String
-        get() =
-            when (relationType) {
-                "SEQUEL" -> if (isSeries) "Próxima temporada" else "Sequência"
-                "PREQUEL" -> if (isSeries) "Temporada anterior" else "Prequela"
-                "SIDE_STORY" -> "História paralela"
-                "SPIN_OFF" -> "Spin-off"
-                "ALTERNATIVE" -> "Alternativo"
-                else -> "Relacionado"
-            }
+    val relationLabel: String get() = DetailRules.relationLabel(relationType, format)
 }
 
 @Serializable
@@ -118,14 +113,14 @@ data class PendingAniListProgress(
 data class AppSettings(
     val enabledPlugins: List<String>? = null,
     val theme: String = "dark",
-    val maxParallelDownloads: Int = 3,
+    val maxParallelDownloads: Int = DownloadRules.DEFAULT_MAX_PARALLEL,
     val airingPollMinutes: Int = 30,
     val airingNotifications: Boolean = true,
     val airingAutoDownload: Boolean = false,
     val autoNext: Boolean = true,
-    val defaultPlaybackSpeed: Float = 1f,
+    val defaultPlaybackSpeed: Float = SettingsRules.DEFAULT_PLAYBACK_SPEED,
     val introSkipSeconds: Int = IntroSkip.DEFAULT_SECONDS,
-    val playerOrientation: String = "landscape",
+    val playerOrientation: String = SettingsRules.DEFAULT_ORIENTATION,
     val keepScreenOn: Boolean = true,
     val incognito: Boolean = false,
     val githubToken: String? = null,

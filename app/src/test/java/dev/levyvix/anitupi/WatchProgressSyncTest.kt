@@ -6,7 +6,7 @@ import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AlTitle
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PendingAniListProgress
-import dev.levyvix.anitupi.playback.WatchProgressSync
+import dev.levyvix.anitupi.domain.WatchProgressSync
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

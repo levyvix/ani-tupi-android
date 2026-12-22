@@ -1,5 +1,6 @@
 package dev.levyvix.anitupi.data.anilist
 
+import dev.levyvix.anitupi.domain.AniListRules
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -105,25 +106,14 @@ data class AlMedia(
     val relations: AlRelations? = null,
 ) {
     /** Title shown in the UI: English when available, then romaji/native fallbacks. */
-    val displayTitle: String
-        get() =
-            title?.english?.takeIf { it.isNotBlank() }
-                ?: title?.romaji?.takeIf { it.isNotBlank() }
-                ?: title?.native?.takeIf { it.isNotBlank() }
-                ?: title?.userPreferred?.takeIf { it.isNotBlank() }
-                ?: ""
+    val displayTitle: String get() = AniListRules.displayTitle(title)
 
     /** Titles used for search and source matching; romaji comes first. */
-    val searchTitles: List<String>
-        get() =
-            listOfNotNull(title?.romaji, title?.english, title?.native, title?.userPreferred)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
+    val searchTitles: List<String> get() = AniListRules.searchTitles(title)
 
     val searchTitle: String get() = searchTitles.firstOrNull().orEmpty()
-    val cover: String? get() = coverImage?.best
-    val totalEpisodes: Int get() = episodes ?: nextAiringEpisode?.episode?.minus(1) ?: 0
+    val cover: String? get() = AniListRules.cover(coverImage)
+    val totalEpisodes: Int get() = AniListRules.totalEpisodes(episodes, nextAiringEpisode)
 }
 
 @Serializable

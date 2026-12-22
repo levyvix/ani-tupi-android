@@ -44,9 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlMedia
-import dev.levyvix.anitupi.data.anilist.BrowsePreset
 import dev.levyvix.anitupi.data.model.HistoryEntry
-import dev.levyvix.anitupi.playback.PlaybackProgress
+import dev.levyvix.anitupi.domain.AiringRules
+import dev.levyvix.anitupi.domain.BrowsePreset
+import dev.levyvix.anitupi.domain.PlaybackProgress
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.ErrorState
@@ -80,7 +81,7 @@ fun HomeScreen(
     LaunchedEffect(Unit) { viewModel.syncPendingProgress() }
     val newEpisodes =
         remember(lists) {
-            HomeViewModel.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
+            AiringRules.newEpisodeAnimes(lists[dev.levyvix.anitupi.data.anilist.AlStatus.CURRENT].orEmpty())
         }
     val anilistTitles =
         remember(lists) {
@@ -436,7 +437,7 @@ private fun AlMedia.nextEpisodeLabel(): String {
 
 @Composable
 private fun NewEpisodeCard(
-    item: HomeViewModel.NewEpisodeAnime,
+    item: AiringRules.NewEpisodeAnime,
     onClick: () -> Unit,
 ) {
     val colors = LocalAniColors.current

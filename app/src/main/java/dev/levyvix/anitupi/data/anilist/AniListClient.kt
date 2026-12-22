@@ -1,6 +1,10 @@
 package dev.levyvix.anitupi.data.anilist
 
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.BrowseFilters
+import dev.levyvix.anitupi.domain.BrowseSort
+import dev.levyvix.anitupi.domain.MediaSeason
+import dev.levyvix.anitupi.domain.MediaStatus
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

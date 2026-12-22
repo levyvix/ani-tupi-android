@@ -5,16 +5,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
 import dev.levyvix.anitupi.data.anilist.AlMedia
-import dev.levyvix.anitupi.data.anilist.AlRelationNode
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AnimeSource
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
-import dev.levyvix.anitupi.data.model.EpisodeFilter
-import dev.levyvix.anitupi.data.model.RelatedAnime
-import dev.levyvix.anitupi.data.model.SearchRanking
-import dev.levyvix.anitupi.data.model.TextUtils
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.EpisodeFilter
+import dev.levyvix.anitupi.domain.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
 import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +64,7 @@ class DetailViewModel(
     private val variantsByPlugin = LinkedHashMap<String, LinkedHashMap<String, AnimeSource>>()
     private val variantTiers = mutableMapOf<Pair<String, String>, Int>()
     private var audioPreference: String? = null
-    private var matchContext: SourceMatchContext? = null
+    private var matchContext: DetailRules.SourceMatchContext? = null
 
     // Official ani-tupi priority order: dattebayo, anitube, otakulogia, sushianimes, ...
     private val priorityOrder: List<String> = container.plugins.all.map { it.name }
@@ -95,7 +94,7 @@ class DetailViewModel(
     }
 
     private fun sourceForEpisode(episode: Episode): AnimeSource? {
-        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        val audio = AudioTrack.normalizedOrLegendado(episode.audio)
         val variants = variantsByPlugin[episode.source].orEmpty().values.toList()
         val matched = variants.firstOrNull { AudioTrack.normalize(it.audio) == audio }
         if (matched != null) return matched
@@ -160,16 +159,13 @@ class DetailViewModel(
             )
             val explicit =
                 if (initialSource != null && initialUrl != null) {
-                    val explicitAudio =
-                        AudioTrack.detect(initialTitle)
-                            ?: AudioTrack.detect(initialUrl)
-                            ?: AudioTrack.LEGENDADO
+                    val explicitAudio = AudioTrack.resolve(null, title = initialTitle, url = initialUrl)
                     AnimeSource(initialUrl, initialSource, audio = explicitAudio)
                 } else {
                     null
                 }
             audioPreference = explicit?.audio
-            val context = buildSourceContext(media, resolvedTitle)
+            val context = DetailRules.buildSourceContext(media, resolvedTitle)
             matchContext = context
             val initialVariant = explicit?.let { registerVariant(it, tier = 0, load = false) }
             _state.value =
@@ -198,44 +194,18 @@ class DetailViewModel(
             if (media != null) return media
         }
         val query = initialTitle?.takeIf { it.isNotBlank() } ?: return null
-        val cleaned =
-            query
-                .replace(Regex("(?i)\\s*[-–|]?\\s*(todos os episódios|dublado|legendado)\\s*$"), "")
-                .trim()
         val results =
             container.anilistRepo
-                .search(cleaned)
+                .search(DetailRules.cleanSearchTitle(query))
                 .getOrNull()
                 .orEmpty()
-        val best = results.maxByOrNull { mediaSearchRank(cleaned, it) }
-        if (best != null && mediaSearchRank(cleaned, best) >= 60) return best
-        // AniList search is fuzzy and usually still returns the right show first
-        // (e.g. "Frieren e a Jornada para o Além" -> "Sousou no Frieren").
-        val queryWords =
-            TextUtils
-                .normalizeQuery(cleaned)
-                .split(" ")
-                .filter { it.length >= 4 }
-                .toSet()
-        return results.firstOrNull { candidate ->
-            val titleWords =
-                candidate.searchTitles
-                    .flatMap { TextUtils.normalizeQuery(it).split(" ") }
-                    .filter { it.length >= 4 }
-                    .toSet()
-            (queryWords intersect titleWords).isNotEmpty()
-        }
+        return DetailRules.pickBestMedia(query, results)
     }
-
-    private fun mediaSearchRank(
-        query: String,
-        media: AlMedia,
-    ): Int = media.searchTitles.maxOfOrNull { SearchRanking.rank(query, it) } ?: 0
 
     private suspend fun discoverSources(
         media: AlMedia?,
         title: String,
-        context: SourceMatchContext,
+        context: DetailRules.SourceMatchContext,
     ) {
         val primary =
             media?.searchTitle?.takeIf { it.isNotBlank() }
@@ -260,14 +230,10 @@ class DetailViewModel(
                     for (hit in hits) {
                         for (source in hit.sources) {
                             val audio =
-                                AudioTrack.normalize(source.audio)
-                                    ?: AudioTrack.normalize(source.params["audio"])
-                                    ?: AudioTrack.detect(hit.title)
-                                    ?: AudioTrack.detect(source.url)
-                                    ?: AudioTrack.LEGENDADO
+                                AudioTrack.resolve(source.audio, source.params, hit.title, source.url)
                             val normalizedSource =
                                 if (source.audio == audio) source else source.copy(audio = audio)
-                            val tier = sourceMatchTier(hit.title, source.params, context) ?: continue
+                            val tier = DetailRules.sourceMatchTier(hit.title, source.params, context) ?: continue
                             val key = source.source to audio
                             val current = selected[key]
                             if (current == null || tier > current.second) {
@@ -331,10 +297,7 @@ class DetailViewModel(
         load: Boolean,
     ): AnimeSource? {
         val plugin = source.source
-        val audio =
-            AudioTrack.normalize(source.audio)
-                ?: AudioTrack.normalize(source.params["audio"])
-                ?: AudioTrack.LEGENDADO
+        val audio = AudioTrack.resolve(source.audio, source.params)
         val normalized = if (source.audio == audio) source else source.copy(audio = audio)
         val pluginMap = variantsByPlugin.getOrPut(plugin) { LinkedHashMap() }
         val key = plugin to audio
@@ -401,26 +364,17 @@ class DetailViewModel(
         val scopePlugins =
             s.selectedSource?.let { setOf(it.source) } ?: variantsByPlugin.keys.toSet()
         val variants = orderedVariants(scopePlugins)
-        val merged =
-            sortedMapOf<Triple<Int, Int, String>, Episode>(
-                compareBy({ it.first }, { it.second }, { it.third }),
-            )
         val desiredSeason = matchContext?.desiredSeason ?: TextUtils.seasonNumber(s.title)
         val maxEpisodes = s.media?.totalEpisodes?.takeIf { it > 0 }
-        for (variant in variants) {
-            val list = episodesBySource[variant] ?: continue
-            for (episode in list) {
-                if (episode.season != desiredSeason) continue
-                if (maxEpisodes != null && episode.number > maxEpisodes) continue
-                val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
-                val key = Triple(episode.season, episode.number, audio)
-                if (key !in merged) {
-                    merged[key] =
-                        if (episode.audio == audio) episode else episode.copy(audio = audio)
-                }
-            }
-        }
-        val all = merged.values.toList()
+        val all =
+            DetailRules.mergeEpisodeLists(
+                orderedSources =
+                    variants.mapNotNull { variant ->
+                        episodesBySource[variant]?.let { variant.source to it }
+                    },
+                season = desiredSeason,
+                maxEpisodes = maxEpisodes,
+            )
         val available = EpisodeFilter.available(all)
         val activeAudio = EpisodeFilter.preferred(available, audioPreference)
         val visible = EpisodeFilter.byAudio(all, activeAudio)
@@ -466,13 +420,13 @@ class DetailViewModel(
 
     /** All known source variants for an episode of the same audio, priority first. */
     private fun episodeCandidates(episode: Episode): List<Episode> {
-        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        val audio = AudioTrack.normalizedOrLegendado(episode.audio)
         return orderedVariants()
             .mapNotNull { variant ->
                 episodesBySource[variant]?.firstOrNull {
                     it.season == episode.season &&
                         it.number == episode.number &&
-                        (AudioTrack.normalize(it.audio) ?: AudioTrack.LEGENDADO) == audio
+                        AudioTrack.normalizedOrLegendado(it.audio) == audio
                 }
             }.distinctBy { it.source to it.url }
     }
@@ -494,7 +448,7 @@ class DetailViewModel(
             episodes.associate { ep ->
                 "${ep.season}-${ep.number}" to episodeCandidates(ep)
             }
-        val sequels = relatedAnimes(media).filter { it.relationType == "SEQUEL" }
+        val sequels = DetailRules.sequels(media)
         container.playback.play(
             PlaybackRequest(
                 animeTitle = s.title,
@@ -522,12 +476,10 @@ class DetailViewModel(
             return
         }
         viewModelScope.launch {
-            val desiredStatus =
-                status
-                    ?: if ((progress ?: 0) > 0) AlStatus.CURRENT else null
+            val desiredStatus = status ?: AniListRules.defaultStatusForProgress(progress)
             val desiredProgress =
                 progress
-                    ?: if (desiredStatus == AlStatus.COMPLETED) media.totalEpisodes.takeIf { it > 0 } else null
+                    ?: AniListRules.defaultProgressForStatus(desiredStatus, media.totalEpisodes)
             val result =
                 container.anilistRepo.saveEntry(
                     mediaId = media.id,
@@ -616,7 +568,7 @@ class DetailViewModel(
         val s = _state.value
         val episodes = s.episodes
         if (episodes.isEmpty()) return
-        val selected = parseRange(range, episodes.map { it.number })
+        val selected = DetailRules.parseRange(range, episodes.map { it.number })
         if (selected.isEmpty()) {
             _state.value = s.copy(message = "Intervalo inválido. Use ex.: 1-5, 3, 5-")
             return
@@ -667,224 +619,4 @@ class DetailViewModel(
     fun consumeAutoPlay() {
         _state.value = _state.value.copy(pendingAutoPlay = null)
     }
-
-    companion object {
-        /**
-         * Episode list union across sources. [orderedSources] is the priority order
-         * (selected source first): for each episode number the first source that has
-         * it provides the URL/title. Sources with fewer episodes never truncate the list.
-         */
-        fun mergeEpisodes(
-            orderedSources: List<String>,
-            episodesBySource: Map<String, List<Episode>>,
-        ): List<Episode> {
-            val merged =
-                sortedMapOf<Triple<Int, Int, String?>, Episode>(
-                    compareBy({ it.first }, { it.second }, { it.third ?: "" }),
-                )
-            for (sourceName in orderedSources) {
-                val list = episodesBySource[sourceName] ?: continue
-                for (episode in list) {
-                    merged.putIfAbsent(
-                        Triple(episode.season, episode.number, AudioTrack.normalize(episode.audio)),
-                        episode,
-                    )
-                }
-            }
-            return merged.values.toList()
-        }
-
-        /**
-         * Builds the title/season context for source discovery. [desiredSeason] comes
-         * from an explicit "Season N"/"Temporada N" marker or, for subtitle sequels
-         * (e.g. "Tougen Anki: Nikko・Kegon no Taki-hen"), from an AniList PREQUEL TV
-         * relation whose title prefixes this one.
-         */
-        fun buildSourceContext(
-            media: AlMedia?,
-            title: String,
-        ): SourceMatchContext {
-            val primary = media?.searchTitle?.takeIf { it.isNotBlank() } ?: title.trim()
-            val rawTitles =
-                buildList {
-                    if (primary.isNotEmpty()) add(primary)
-                    media
-                        ?.title
-                        ?.romaji
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(::add)
-                    media
-                        ?.title
-                        ?.english
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(::add)
-                    media
-                        ?.title
-                        ?.native
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(::add)
-                }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            val knownTitles =
-                rawTitles
-                    .map { TextUtils.normalizeSourceTitle(it) }
-                    .filter { it.isNotEmpty() }
-                    .toMutableSet()
-            val franchiseTitles = knownTitles.toMutableSet()
-            var desiredSeason = 1
-            for (raw in rawTitles) {
-                val explicit = TextUtils.explicitSeasonNumber(raw) ?: continue
-                if (explicit > 1) {
-                    desiredSeason = maxOf(desiredSeason, explicit)
-                    val base = TextUtils.normalizeSourceTitle(TextUtils.stripSeasonMarker(raw, explicit))
-                    if (base.isNotEmpty()) franchiseTitles.add(base)
-                }
-            }
-            if (desiredSeason <= 1) {
-                val currentTitle = primary.ifEmpty { media?.displayTitle.orEmpty() }
-                val prequelNode =
-                    media
-                        ?.relations
-                        ?.edges
-                        .orEmpty()
-                        .asSequence()
-                        .filter { it.relationType == "PREQUEL" }
-                        .mapNotNull { it.node }
-                        .filter { it.format in SERIES_FORMATS }
-                        .firstOrNull { node ->
-                            nodeTitles(node).any { hasSequelSeparator(currentTitle, it) }
-                        }
-                if (prequelNode != null) {
-                    val prequelTitles = nodeTitles(prequelNode)
-                    val prequelSeason = prequelTitles.maxOfOrNull { TextUtils.seasonNumber(it) } ?: 1
-                    desiredSeason = prequelSeason + 1
-                    for (prequelTitle in prequelTitles) {
-                        val normalized = TextUtils.normalizeSourceTitle(prequelTitle)
-                        if (normalized.isNotEmpty()) franchiseTitles.add(normalized)
-                        val season = TextUtils.explicitSeasonNumber(prequelTitle)
-                        val base = TextUtils.normalizeSourceTitle(TextUtils.stripSeasonMarker(prequelTitle, season))
-                        if (base.isNotEmpty()) franchiseTitles.add(base)
-                    }
-                }
-            }
-            return SourceMatchContext(desiredSeason, knownTitles, franchiseTitles)
-        }
-
-        private val SERIES_FORMATS = setOf("TV", "TV_SHORT", "ONA")
-        private val ANIME_RELATION_FORMATS =
-            setOf("TV", "TV_SHORT", "ONA", "OVA", "MOVIE", "SPECIAL", "MUSIC")
-        private val RELATED_RELATION_TYPES =
-            listOf("SEQUEL", "PREQUEL", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE")
-
-        /**
-         * Anime-only relations from AniList, seasons first. Novel/manga adaptations and
-         * side stories are dropped so every linked item opens another anime page.
-         */
-        fun relatedAnimes(media: AlMedia?): List<RelatedAnime> =
-            media
-                ?.relations
-                ?.edges
-                .orEmpty()
-                .mapNotNull { edge ->
-                    val node = edge.node ?: return@mapNotNull null
-                    val relationType = edge.relationType ?: return@mapNotNull null
-                    if (relationType !in RELATED_RELATION_TYPES) return@mapNotNull null
-                    if (node.format !in ANIME_RELATION_FORMATS) return@mapNotNull null
-                    val title =
-                        node.title?.english?.takeIf { it.isNotBlank() }
-                            ?: node.title?.romaji?.takeIf { it.isNotBlank() }
-                            ?: node.title?.native?.takeIf { it.isNotBlank() }
-                            ?: return@mapNotNull null
-                    RelatedAnime(
-                        id = node.id,
-                        title = title,
-                        relationType = relationType,
-                        format = node.format,
-                        status = node.status,
-                        episodes = node.episodes,
-                    )
-                }.distinctBy { it.id }
-                .sortedBy { RELATED_RELATION_TYPES.indexOf(it.relationType) }
-
-        private fun nodeTitles(node: AlRelationNode): List<String> =
-            listOfNotNull(node.title?.romaji, node.title?.english, node.title?.native)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-
-        private fun hasSequelSeparator(
-            currentTitle: String,
-            prequelTitle: String,
-        ): Boolean {
-            val currentNorm = TextUtils.normalizeSourceTitle(currentTitle)
-            val prequelNorm = TextUtils.normalizeSourceTitle(prequelTitle)
-            if (prequelNorm.isEmpty() || !currentNorm.startsWith("$prequelNorm ")) return false
-            val raw = currentTitle.lowercase()
-            val prequelRaw = prequelTitle.trim().lowercase()
-            if (prequelRaw.isNotEmpty() && raw.startsWith(prequelRaw)) {
-                val rest = raw.substring(prequelRaw.length).trimStart()
-                return rest.startsWith(":") ||
-                    rest.startsWith("-") ||
-                    rest.startsWith("–") ||
-                    rest.startsWith("—") ||
-                    rest.startsWith("(")
-            }
-            // Accents/punctuation may differ from the relation title; the normalized prefix
-            // check above already proved the same franchise, so accept a subtitle separator.
-            return listOf(":", " - ", "–", "—", "(").any { it in raw }
-        }
-
-        /**
-         * Returns 2 for an exact media-title match, 1 for a season-tagged entry of the
-         * same franchise matching [SourceMatchContext.desiredSeason], or null for
-         * unrelated results (e.g. a site's "Popular Hoje" list hijacking a search).
-         */
-        fun sourceMatchTier(
-            hitTitle: String,
-            params: Map<String, String>,
-            context: SourceMatchContext,
-        ): Int? {
-            val normalized = TextUtils.normalizeSourceTitle(hitTitle)
-            if (normalized.isNotEmpty() && normalized in context.knownTitles) return 2
-            val sourceSeason =
-                params["season"]?.toIntOrNull()?.takeIf { it > 0 }
-                    ?: TextUtils.explicitSeasonNumber(hitTitle)
-                    ?: return null
-            if (sourceSeason != context.desiredSeason) return null
-            val base =
-                TextUtils.normalizeSourceTitle(
-                    TextUtils.stripSeasonMarker(TextUtils.stripAudioSuffix(hitTitle), sourceSeason),
-                )
-            return if (base.isNotEmpty() && base in context.franchiseTitles) 1 else null
-        }
-
-        fun parseRange(
-            input: String,
-            available: List<Int>,
-        ): List<Int> {
-            val values = available.toSet()
-            val text = input.trim().replace(" ", "")
-            if (text.isEmpty()) return emptyList()
-            val result = sortedSetOf<Int>()
-            for (part in text.split(",")) {
-                if (part.isEmpty()) continue
-                val dash = part.indexOf('-')
-                if (dash < 0) {
-                    part.toIntOrNull()?.takeIf { it in values }?.let { result.add(it) }
-                    continue
-                }
-                val left = part.substring(0, dash)
-                val right = part.substring(dash + 1)
-                val lo = if (left.isEmpty()) available.minOrNull() ?: 1 else left.toIntOrNull() ?: continue
-                val hi = if (right.isEmpty()) available.maxOrNull() ?: continue else right.toIntOrNull() ?: continue
-                if (lo > hi) continue
-                for (n in lo..hi) if (n in values) result.add(n)
-            }
-            return result.toList()
-        }
-    }
 }
-
-data class SourceMatchContext(
-    val desiredSeason: Int,
-    val knownTitles: Set<String>,
-    val franchiseTitles: Set<String>,
-)

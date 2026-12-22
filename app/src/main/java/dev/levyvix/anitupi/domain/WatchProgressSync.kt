@@ -1,10 +1,9 @@
-package dev.levyvix.anitupi.playback
+package dev.levyvix.anitupi.domain
 
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PendingAniListProgress
-import dev.levyvix.anitupi.data.model.TextUtils
 
 /** Pure rules for keeping AniList list progress in sync with local watch history. */
 object WatchProgressSync {
@@ -16,10 +15,7 @@ object WatchProgressSync {
     ): Boolean {
         val media = entry.media ?: return false
         if (history.anilistId != null) return history.anilistId == media.id
-        val title = TextUtils.normalizeSourceTitle(history.animeTitle)
-        if (title.isBlank()) return false
-        return media.searchTitles.any { TextUtils.normalizeSourceTitle(it) == title } ||
-            TextUtils.normalizeSourceTitle(media.displayTitle) == title
+        return AniListRules.mediaMatchesTitle(media, history.animeTitle)
     }
 
     /**

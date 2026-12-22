@@ -1,4 +1,6 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
+
+import dev.levyvix.anitupi.data.model.Episode
 
 /**
  * Pure helpers for audio variants in an episode list, mirroring [SearchFilter] for

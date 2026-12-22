@@ -12,15 +12,20 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.levyvix.anitupi.AniTupiApp
+import dev.levyvix.anitupi.AppContainer
 import dev.levyvix.anitupi.R
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.AiringBinding
-import dev.levyvix.anitupi.data.model.AnimeMetadata
-import dev.levyvix.anitupi.data.model.AudioTrack
-import dev.levyvix.anitupi.data.model.SearchRanking
-import dev.levyvix.anitupi.data.model.TextUtils
+import dev.levyvix.anitupi.data.model.AnimeSource
+import dev.levyvix.anitupi.data.model.Episode
+import dev.levyvix.anitupi.data.model.SearchHit
+import dev.levyvix.anitupi.domain.AiringRules
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DetailRules
 import dev.levyvix.anitupi.download.DownloadActions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -36,96 +41,245 @@ class AiringWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
-            val container = (applicationContext as AniTupiApp).container
-            val token = container.auth.token ?: return@withContext Result.success()
-            val userId =
-                container.auth.state.value
-                    ?.userId
-                    ?: container.anilist.viewer(token)?.id
-                    ?: return@withContext Result.success()
-            try {
-                val entries =
-                    AiringGrace.monitorEntries(
-                        container.anilist.userLists(token, userId),
-                    )
-                var queued = 0
-                for (entry in entries) {
-                    val media = entry.media ?: continue
-                    val aired = airedEpisodes(media)
-                    val watched = entry.progress ?: 0
-                    if (aired <= watched) continue
-                    val existing = container.airing.find(media.id)
-                    if (existing != null && !existing.enabled) continue
-                    val binding = existing ?: autoBind(container, media) ?: continue
-                    val floor = maxOf(binding.lastDownloadedEpisode, watched)
-                    if (aired <= floor) continue
-                    val episodes =
-                        try {
-                            container.anime.episodes(
-                                source = binding.source,
-                                animeTitle = binding.title,
-                                animeUrl = binding.animeUrl,
-                                params = binding.params,
-                                audio = binding.audio,
-                            )
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                    val wantedAudio = AudioTrack.normalize(binding.audio) ?: AudioTrack.LEGENDADO
-                    val wantedSeason = TextUtils.seasonNumber(binding.title)
-                    val pending =
-                        episodes.filter { episode ->
-                            episode.season == wantedSeason &&
-                                episode.number in (floor + 1)..aired &&
-                                (AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO) == wantedAudio
-                        }
-                    if (pending.isEmpty()) continue
-                    var newest = binding.lastDownloadedEpisode
-                    for (episode in pending) {
-                        val result =
-                            DownloadActions.enqueueEpisode(
-                                context = applicationContext,
-                                container = container,
-                                animeTitle = media.displayTitle,
-                                animeUrl = binding.animeUrl,
-                                source = binding.source,
-                                episodeUrl = episode.url,
-                                episodeNumber = episode.number,
-                                episodeTitle = episode.title,
-                                anilistId = media.id,
-                                cover = media.cover,
-                                totalEpisodes = media.totalEpisodes,
-                                audio = episode.audio ?: wantedAudio,
-                                season = episode.season,
-                                sourceParams = binding.params,
-                            )
-                        if (result.isSuccess) {
-                            queued++
-                            newest = maxOf(newest, episode.number)
-                        } else {
-                            break
-                        }
-                    }
-                    if (newest != binding.lastDownloadedEpisode) {
-                        container.airing.upsert(binding.copy(lastDownloadedEpisode = newest))
-                    }
-                }
-                if (queued > 0 && container.settings.state.value.airingNotifications) {
-                    notifyQueued(applicationContext, queued)
-                }
-                Result.success()
-            } catch (_: Exception) {
-                Result.retry()
+            workerMutex.withLock {
+                runMonitor()
             }
         }
 
-    private suspend fun autoBind(
-        container: dev.levyvix.anitupi.AppContainer,
+    private suspend fun runMonitor(): Result {
+        val container = (applicationContext as AniTupiApp).container
+        val token = container.auth.token ?: return Result.success()
+        val userId =
+            container.auth.state.value
+                ?.userId
+                ?: container.anilist.viewer(token)?.id
+                ?: return Result.success()
+        return try {
+            val entries =
+                AiringRules.monitorEntries(
+                    container.anilist.userLists(token, userId),
+                )
+            var queued = 0
+            for (entry in entries) {
+                val media = entry.media ?: continue
+                val aired = AiringRules.airedEpisodes(media)
+                val watched = entry.progress ?: 0
+                if (aired <= watched) continue
+                val existing = container.airing.find(media.id)
+                if (existing != null && !existing.enabled) continue
+                val context = DetailRules.buildSourceContext(media, media.displayTitle)
+                queued += processEntry(container, media, existing, context, watched, aired)
+            }
+            if (queued > 0 && container.settings.state.value.airingNotifications) {
+                notifyQueued(applicationContext, queued)
+            }
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    private suspend fun processEntry(
+        container: AppContainer,
         media: AlMedia,
+        existing: AiringBinding?,
+        context: DetailRules.SourceMatchContext,
+        watched: Int,
+        aired: Int,
+    ): Int {
+        val binding = existing ?: autoBind(container, media, context, watched, aired) ?: return 0
+        val floor = maxOf(binding.lastDownloadedEpisode, watched)
+        if (aired <= floor) return 0
+        val wantedSeason = context.desiredSeason
+        val wantedAudio = AudioTrack.normalizedOrLegendado(binding.audio)
+        val missing = ((floor + 1)..aired).toMutableSet()
+        val enqueued = sortedSetOf<Int>()
+
+        val primaryEpisodes =
+            fetchEpisodes(
+                container = container,
+                media = media,
+                source = binding.source,
+                animeUrl = binding.animeUrl,
+                params = binding.params,
+                audio = binding.audio,
+                season = wantedSeason,
+            )
+        enqueuePending(
+            container = container,
+            media = media,
+            binding = binding,
+            episodes = primaryEpisodes,
+            season = wantedSeason,
+            audio = wantedAudio,
+            floor = floor,
+            aired = aired,
+            missing = missing,
+            enqueued = enqueued,
+        )
+
+        if (missing.isNotEmpty()) {
+            val candidates =
+                sourceCandidates(
+                    container = container,
+                    media = media,
+                    context = context,
+                    exclude = binding.source to binding.animeUrl,
+                )
+            for ((hit, source) in candidates) {
+                if (missing.isEmpty()) break
+                val episodes =
+                    fetchEpisodes(
+                        container = container,
+                        media = media,
+                        source = source.source,
+                        animeUrl = source.url,
+                        params = source.params,
+                        audio = source.audio,
+                        season = wantedSeason,
+                    )
+                val fallbackBinding =
+                    binding.copy(
+                        title = hit.title,
+                        source = source.source,
+                        animeUrl = source.url,
+                        params = source.params,
+                        audio = source.audio,
+                    )
+                enqueuePending(
+                    container = container,
+                    media = media,
+                    binding = fallbackBinding,
+                    episodes = episodes,
+                    season = wantedSeason,
+                    audio = wantedAudio,
+                    floor = floor,
+                    aired = aired,
+                    missing = missing,
+                    enqueued = enqueued,
+                )
+            }
+        }
+
+        if (enqueued.isNotEmpty()) {
+            var newest = binding.lastDownloadedEpisode
+            var next = maxOf(floor, newest) + 1
+            while (next in enqueued) {
+                newest = next
+                next++
+            }
+            if (newest != binding.lastDownloadedEpisode) {
+                container.airing.upsert(binding.copy(lastDownloadedEpisode = newest))
+            }
+        }
+        return enqueued.size
+    }
+
+    private suspend fun enqueuePending(
+        container: AppContainer,
+        media: AlMedia,
+        binding: AiringBinding,
+        episodes: List<Episode>,
+        season: Int,
+        audio: String,
+        floor: Int,
+        aired: Int,
+        missing: MutableSet<Int>,
+        enqueued: MutableSet<Int>,
+    ) {
+        val candidates =
+            AiringRules.pendingEpisodes(
+                episodes = episodes,
+                season = season,
+                audio = audio,
+                floor = floor,
+                aired = aired,
+            )
+        val pending = candidates.filter { it.number in missing }
+        for (episode in pending) {
+            val result =
+                DownloadActions.enqueueEpisode(
+                    context = applicationContext,
+                    container = container,
+                    animeTitle = media.displayTitle,
+                    animeUrl = binding.animeUrl,
+                    source = binding.source,
+                    episodeUrl = episode.url,
+                    episodeNumber = episode.number,
+                    episodeTitle = episode.title,
+                    anilistId = media.id,
+                    cover = media.cover,
+                    totalEpisodes = media.totalEpisodes,
+                    audio = episode.audio ?: audio,
+                    season = episode.season,
+                    sourceParams = binding.params,
+                )
+            if (result.isSuccess) {
+                enqueued.add(episode.number)
+                missing.remove(episode.number)
+            } else {
+                break
+            }
+        }
+    }
+
+    private suspend fun autoBind(
+        container: AppContainer,
+        media: AlMedia,
+        context: DetailRules.SourceMatchContext,
+        watched: Int,
+        aired: Int,
     ): AiringBinding? {
-        val titles =
-            listOfNotNull(media.title?.romaji, media.title?.english, media.title?.native)
-                .distinct()
+        val wantedSeason = context.desiredSeason
+        val candidates = sourceCandidates(container, media, context, exclude = null)
+        for ((hit, source) in candidates) {
+            val audio = AudioTrack.normalizedOrLegendado(source.audio)
+            val episodes =
+                fetchEpisodes(
+                    container = container,
+                    media = media,
+                    source = source.source,
+                    animeUrl = source.url,
+                    params = source.params,
+                    audio = source.audio,
+                    season = wantedSeason,
+                )
+            val pending =
+                AiringRules.pendingEpisodes(
+                    episodes = episodes,
+                    season = wantedSeason,
+                    audio = audio,
+                    floor = watched,
+                    aired = aired,
+                )
+            if (pending.isEmpty()) continue
+            val binding =
+                AiringBinding(
+                    anilistId = media.id,
+                    title = hit.title,
+                    cover = media.cover,
+                    source = source.source,
+                    animeUrl = source.url,
+                    params = source.params,
+                    audio = source.audio,
+                    lastDownloadedEpisode = 0,
+                    enabled = true,
+                )
+            container.airing.upsert(binding)
+            return binding
+        }
+        return null
+    }
+
+    private suspend fun sourceCandidates(
+        container: AppContainer,
+        media: AlMedia,
+        context: DetailRules.SourceMatchContext,
+        exclude: Pair<String, String>?,
+    ): List<Pair<SearchHit, AnimeSource>> {
+        val titles = media.searchTitles.ifEmpty { listOf(media.displayTitle) }
+        val seen = mutableSetOf<Pair<String, String>>()
+        if (exclude != null) seen.add(exclude)
         for (title in titles) {
             val hits =
                 try {
@@ -133,46 +287,43 @@ class AiringWorker(
                 } catch (_: Exception) {
                     emptyList()
                 }
-            val ranked =
-                hits
-                    .sortedByDescending { SearchRanking.rank(title, it.title) }
-                    .filter { SearchRanking.rank(title, it.title) >= 60 }
-            for (hit in ranked) {
+            val found = mutableListOf<Triple<Int, SearchHit, AnimeSource>>()
+            for (hit in hits) {
                 for (source in hit.sources) {
-                    val meta =
-                        AnimeMetadata(
-                            title = media.searchTitle.ifBlank { media.displayTitle },
-                            url = source.url,
-                            source = source.source,
-                            params = source.params,
-                            audio = source.audio,
-                        )
-                    val episodes =
-                        try {
-                            container.anime.episodes(meta)
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                    if (episodes.isEmpty()) continue
-                    val binding =
-                        AiringBinding(
-                            anilistId = media.id,
-                            title = hit.title,
-                            cover = media.cover,
-                            source = source.source,
-                            animeUrl = source.url,
-                            params = source.params,
-                            audio = source.audio,
-                            lastDownloadedEpisode = 0,
-                            enabled = true,
-                        )
-                    container.airing.upsert(binding)
-                    return binding
+                    val tier = DetailRules.sourceMatchTier(hit.title, source.params, context) ?: continue
+                    if (seen.add(source.source to source.url)) {
+                        found.add(Triple(tier, hit, source))
+                    }
                 }
             }
+            if (found.isNotEmpty()) {
+                return found.sortedByDescending { it.first }.map { it.second to it.third }
+            }
         }
-        return null
+        return emptyList()
     }
+
+    private suspend fun fetchEpisodes(
+        container: AppContainer,
+        media: AlMedia,
+        source: String,
+        animeUrl: String,
+        params: Map<String, String>,
+        audio: String?,
+        season: Int,
+    ): List<Episode> =
+        try {
+            container.anime.episodes(
+                source = source,
+                animeTitle = media.searchTitle.ifBlank { media.displayTitle },
+                animeUrl = animeUrl,
+                params = params,
+                fallbackSeason = season,
+                audio = audio,
+            )
+        } catch (_: Exception) {
+            emptyList()
+        }
 
     private fun notifyQueued(
         context: Context,
@@ -203,12 +354,7 @@ class AiringWorker(
         const val AIRING_NOTIFICATION_ID = 4202
         const val PERIODIC_WORK = "airing-downloads-periodic"
         const val ONE_TIME_WORK = "airing-downloads-now"
-
-        fun airedEpisodes(media: AlMedia): Int {
-            if (media.status == "FINISHED") return media.episodes ?: 0
-            media.nextAiringEpisode?.episode?.let { return (it - 1).coerceAtLeast(0) }
-            return 0
-        }
+        private val workerMutex = Mutex()
     }
 }
 
@@ -220,6 +366,7 @@ object AiringScheduler {
         val interval = minutes.coerceAtLeast(15).toLong()
         val request =
             PeriodicWorkRequestBuilder<AiringWorker>(interval, TimeUnit.MINUTES)
+                .setInitialDelay(interval, TimeUnit.MINUTES)
                 .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             AiringWorker.PERIODIC_WORK,

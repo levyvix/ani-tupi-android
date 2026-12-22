@@ -47,8 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.anilist.AlMedia
-import dev.levyvix.anitupi.data.model.SearchFilter
 import dev.levyvix.anitupi.data.model.SearchHit
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.SearchFilter
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState
@@ -476,7 +477,7 @@ private fun AniListResultRow(
                         media.format,
                         media.seasonYear?.toString(),
                         media.averageScore?.let { "$it%" },
-                        media.status?.let { statusLabel(it) },
+                        media.status?.let { AniListRules.statusLabel(it) },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textWeak,
@@ -493,13 +494,3 @@ private fun AniListResultRow(
         }
     }
 }
-
-fun statusLabel(raw: String): String =
-    when (raw) {
-        "RELEASING" -> "Em lançamento"
-        "FINISHED" -> "Finalizado"
-        "NOT_YET_RELEASED" -> "Em breve"
-        "CANCELLED" -> "Cancelado"
-        "HIATUS" -> "Em hiato"
-        else -> raw
-    }

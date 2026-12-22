@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
 
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import java.text.Normalizer

@@ -20,20 +20,15 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import dev.levyvix.anitupi.R
-import dev.levyvix.anitupi.data.model.AudioTrack
-import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.DownloadNetworkPolicy
+import dev.levyvix.anitupi.domain.DownloadRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Collections
-
-/** Pure policy mapping the Wi-Fi-only preference to whether downloads require an unmetered network. */
-object DownloadNetworkPolicy {
-    fun usesUnmetered(wifiOnly: Boolean): Boolean = wifiOnly
-}
 
 @OptIn(UnstableApi::class)
 object Downloads {
@@ -48,16 +43,7 @@ object Downloads {
     const val STATE_RESTARTING = Download.STATE_RESTARTING
     const val STATE_COMPLETED = Download.STATE_COMPLETED
 
-    /** States that still need progress UI updates (downloading, queued, paused by requirements or restarting). */
-    fun isActiveState(state: Int): Boolean =
-        state == STATE_DOWNLOADING ||
-            state == STATE_QUEUED ||
-            state == STATE_STOPPED ||
-            state == STATE_RESTARTING
-
     private const val MAX_CACHE_BYTES = 8L * 1024 * 1024 * 1024
-    private const val MIN_PARALLEL = 1
-    private const val MAX_PARALLEL = 8
 
     @Volatile
     private var downloadManager: DownloadManager? = null
@@ -72,7 +58,7 @@ object Downloads {
     private var wifiOnly = false
 
     @Volatile
-    private var maxParallel = 3
+    private var maxParallel = DownloadRules.DEFAULT_MAX_PARALLEL
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoredIds: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
@@ -142,7 +128,7 @@ object Downloads {
         simpleCache = cache
         downloadManager = manager
         manager.setRequirements(requirementFor(wifiOnly))
-        manager.setMaxParallelDownloads(maxParallel.coerceIn(MIN_PARALLEL, MAX_PARALLEL))
+        manager.setMaxParallelDownloads(DownloadRules.clampMaxParallel(maxParallel))
         scope.launch {
             val existing = mutableListOf<Download>()
             runCatching {
@@ -183,7 +169,7 @@ object Downloads {
         maxParallel: Int,
     ) {
         this.wifiOnly = wifiOnly
-        this.maxParallel = maxParallel.coerceIn(MIN_PARALLEL, MAX_PARALLEL)
+        this.maxParallel = DownloadRules.clampMaxParallel(maxParallel)
         val manager = downloadManager ?: return
         manager.setRequirements(requirementFor(wifiOnly))
         manager.setMaxParallelDownloads(this.maxParallel)
@@ -212,7 +198,7 @@ object Downloads {
         context: Context,
         value: Int,
     ) {
-        val coerced = value.coerceIn(MIN_PARALLEL, MAX_PARALLEL)
+        val coerced = DownloadRules.clampMaxParallel(value)
         this.maxParallel = coerced
         downloadManager?.setMaxParallelDownloads(coerced)
     }
@@ -241,8 +227,8 @@ object Downloads {
                             )
                         }.getOrNull() ?: continue
                     if (meta.episodeNumber != episodeNumber) continue
-                    if (!matchesDownloadedAnime(meta, animeTitle, animeUrl, anilistId)) continue
-                    if (!matchesAudio(meta, audio, download.request.uri.toString())) continue
+                    if (!DownloadRules.matchesDownloadedAnime(meta, animeTitle, animeUrl, anilistId)) continue
+                    if (!DownloadRules.matchesAudio(meta, audio, download.request.uri.toString())) continue
                     matches.add(download to meta)
                 }
             }
@@ -256,45 +242,6 @@ object Downloads {
             headers = meta.headers,
             mimeType = download.request.mimeType,
         )
-    }
-
-    internal fun matchesDownloadedAnime(
-        meta: DownloadMeta,
-        animeTitle: String,
-        animeUrl: String,
-        anilistId: Int?,
-    ): Boolean {
-        if (anilistId != null && meta.anilistId != null) return anilistId == meta.anilistId
-        if (animeUrl.isNotBlank() && meta.animeUrl.isNotBlank()) return animeUrl == meta.animeUrl
-        if (animeTitle.isNotBlank() && meta.animeTitle.isNotBlank()) {
-            return TextUtils.normalizeQuery(meta.animeTitle) == TextUtils.normalizeQuery(animeTitle)
-        }
-        return false
-    }
-
-    /**
-     * Effective audio of a downloaded episode. New downloads store it in metadata; legacy
-     * downloads infer what they can from source/title/URL and default to legendado so a
-     * dubbed playback never reuses a subtitled file.
-     */
-    fun effectiveAudio(
-        meta: DownloadMeta,
-        uri: String? = null,
-    ): String =
-        AudioTrack.normalize(meta.audio)
-            ?: AudioTrack.detect(meta.animeUrl)
-            ?: AudioTrack.detect(meta.animeTitle)
-            ?: AudioTrack.detect(meta.episodeTitle)
-            ?: AudioTrack.detect(uri)
-            ?: AudioTrack.LEGENDADO
-
-    internal fun matchesAudio(
-        meta: DownloadMeta,
-        requestedAudio: String?,
-        uri: String? = null,
-    ): Boolean {
-        val wanted = AudioTrack.normalize(requestedAudio) ?: return true
-        return effectiveAudio(meta, uri) == wanted
     }
 
     /** Cache-backed data source; both playback and downloads share the same cache keys (URL). */
@@ -317,8 +264,6 @@ object Downloads {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
-    fun canRetry(state: Int): Boolean = state == Download.STATE_FAILED
-
     /**
      * Re-enqueues a failed download with the same id and request, preserving metadata and cache keys.
      * Returns false when the download does not exist or is not failed.
@@ -333,7 +278,7 @@ object Downloads {
             runCatching {
                 manager.downloadIndex.getDownload(id)
             }.getOrNull() ?: return false
-        if (!canRetry(download.state)) return false
+        if (!DownloadRules.canRetry(download.state)) return false
         return runCatching {
             DownloadService.sendAddDownload(
                 app,

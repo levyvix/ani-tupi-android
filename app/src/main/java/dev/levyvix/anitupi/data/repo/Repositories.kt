@@ -1,16 +1,18 @@
 package dev.levyvix.anitupi.data.repo
-
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PendingAniListProgress
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.HistoryRules
+import dev.levyvix.anitupi.domain.PendingProgressRules
+import dev.levyvix.anitupi.domain.SettingsRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,19 +48,24 @@ class SettingsRepository(
 ) : JsonStore<AppSettings>(prefs, "settings", AppSettings.serializer(), AppSettings()) {
     fun update(transform: (AppSettings) -> AppSettings) = save(transform(state.value))
 
-    fun isPluginEnabled(name: String): Boolean {
-        val enabled = state.value.enabledPlugins ?: return true
-        return name in enabled
-    }
+    fun isPluginEnabled(name: String): Boolean = SettingsRules.isPluginEnabled(state.value, name)
 
     fun setPluginEnabled(
         name: String,
         enabled: Boolean,
         allPlugins: List<String>,
     ) {
-        val current = state.value.enabledPlugins ?: allPlugins
-        val next = if (enabled) current + name else current - name
-        update { it.copy(enabledPlugins = next.distinct()) }
+        update { settings ->
+            settings.copy(
+                enabledPlugins =
+                    SettingsRules.togglePlugin(
+                        current = settings.enabledPlugins,
+                        name = name,
+                        enabled = enabled,
+                        allPlugins = allPlugins,
+                    ),
+            )
+        }
     }
 }
 
@@ -72,12 +79,7 @@ class HistoryRepository(
     ) {
     @Synchronized
     fun upsert(entry: HistoryEntry) {
-        val updated = entry.copy(updatedAt = System.currentTimeMillis())
-        val next =
-            (state.value.filterNot { it.key == updated.key } + updated)
-                .sortedByDescending { it.updatedAt }
-                .take(100)
-        save(next)
+        save(HistoryRules.upsert(state.value, entry, System.currentTimeMillis()))
     }
 
     fun find(
@@ -94,27 +96,8 @@ class HistoryRepository(
         durationMs: Long = 0L,
     ) {
         val existing = find(source, animeUrl) ?: return
-        val clamped = positionMs.coerceAtLeast(0L)
-        val nextDuration =
-            durationMs.takeIf { it > 0L }
-                ?: existing.episodeDurationsMs[episodeKey]
-                ?: 0L
-        if (existing.episodePositionsMs[episodeKey] == clamped &&
-            (existing.episodeDurationsMs[episodeKey] ?: 0L) == nextDuration
-        ) {
-            return
-        }
-        upsert(
-            existing.copy(
-                episodePositionsMs = existing.episodePositionsMs + (episodeKey to clamped),
-                episodeDurationsMs =
-                    if (nextDuration > 0L) {
-                        existing.episodeDurationsMs + (episodeKey to nextDuration)
-                    } else {
-                        existing.episodeDurationsMs
-                    },
-            ),
-        )
+        val updated = HistoryRules.savePosition(existing, episodeKey, positionMs, durationMs) ?: return
+        upsert(updated)
     }
 
     /** Marks the episode watched once; returns true when it was newly marked. */
@@ -125,8 +108,8 @@ class HistoryRepository(
         episode: Int,
     ): Boolean {
         val existing = find(source, animeUrl) ?: return false
-        if (episode in existing.watchedEpisodes) return false
-        upsert(existing.copy(watchedEpisodes = (existing.watchedEpisodes + episode).distinct().sorted()))
+        val updated = HistoryRules.markWatched(existing, episode) ?: return false
+        upsert(updated)
         return true
     }
 
@@ -137,22 +120,8 @@ class HistoryRepository(
         animeUrl: String?,
         title: String,
     ) {
-        val normalizedTitle = title.trim()
-        if (normalizedTitle.isEmpty()) return
-        var changed = false
-        val next =
-            state.value.map { entry ->
-                val matches =
-                    (anilistId != null && entry.anilistId == anilistId) ||
-                        (source != null && animeUrl != null && entry.source == source && entry.animeUrl == animeUrl)
-                if (matches && entry.animeTitle != normalizedTitle) {
-                    changed = true
-                    entry.copy(animeTitle = normalizedTitle)
-                } else {
-                    entry
-                }
-            }
-        if (changed) save(next)
+        val next = HistoryRules.updateTitle(state.value, anilistId, source, animeUrl, title)
+        if (next != state.value) save(next)
     }
 
     @Synchronized
@@ -177,16 +146,8 @@ class PendingProgressRepository(
         episode: Int,
         totalEpisodes: Int?,
     ) {
-        if (anilistId <= 0 || episode <= 0) return
-        val existing = state.value.firstOrNull { it.anilistId == anilistId }
-        val merged =
-            PendingAniListProgress(
-                anilistId = anilistId,
-                episode = maxOf(existing?.episode ?: 0, episode),
-                totalEpisodes = maxOf(existing?.totalEpisodes ?: 0, totalEpisodes ?: 0),
-            )
-        if (merged == existing) return
-        save(state.value.filterNot { it.anilistId == anilistId } + merged)
+        val next = PendingProgressRules.enqueue(state.value, anilistId, episode, totalEpisodes)
+        if (next != state.value) save(next)
     }
 
     /** Drops the pending entry only when no newer episode was queued in the meantime. */
@@ -195,7 +156,7 @@ class PendingProgressRepository(
         anilistId: Int,
         episode: Int,
     ) {
-        val next = state.value.filterNot { it.anilistId == anilistId && it.episode <= episode }
+        val next = PendingProgressRules.acknowledge(state.value, anilistId, episode)
         if (next != state.value) save(next)
     }
 
@@ -461,23 +422,11 @@ class DownloadsRepository(
     ) {
     fun add(entry: DownloadedEpisode) {
         val next =
-            state.value.filterNot { sameEpisodeAudio(it, entry) } + entry
-        save(
-            next.sortedWith(
-                compareBy({ it.animeTitle }, { it.episodeNumber }, { AudioTrack.normalize(it.audio).orEmpty() }),
-            ),
-        )
+            state.value.filterNot { DownloadRules.sameEpisodeAudio(it, entry) } + entry
+        save(DownloadRules.sortDownloadedEpisodes(next))
     }
 
     fun remove(entry: DownloadedEpisode) {
-        save(state.value.filterNot { sameEpisodeAudio(it, entry) })
+        save(state.value.filterNot { DownloadRules.sameEpisodeAudio(it, entry) })
     }
-
-    private fun sameEpisodeAudio(
-        a: DownloadedEpisode,
-        b: DownloadedEpisode,
-    ): Boolean =
-        a.animeTitle == b.animeTitle &&
-            a.episodeNumber == b.episodeNumber &&
-            AudioTrack.normalize(a.audio) == AudioTrack.normalize(b.audio)
 }

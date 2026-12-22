@@ -1,9 +1,10 @@
 package dev.levyvix.anitupi
 
 import androidx.media3.exoplayer.offline.Download
-import dev.levyvix.anitupi.data.model.AudioTrack
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DownloadRow
+import dev.levyvix.anitupi.domain.DownloadRules
 import dev.levyvix.anitupi.download.DownloadMeta
-import dev.levyvix.anitupi.ui.DownloadsViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,7 +26,7 @@ class OfflinePlaybackQueueTest {
         totalEpisodes: Int = 0,
         season: Int = 1,
         sourceParams: Map<String, String> = emptyMap(),
-    ) = DownloadsViewModel.Row(
+    ) = DownloadRow(
         id = id,
         meta =
             DownloadMeta(
@@ -64,7 +65,7 @@ class OfflinePlaybackQueueTest {
                 row("ep4-legacy", episode = 4, audio = null),
             )
 
-        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first { it.id == "ep2" })
+        val request = DownloadRules.offlinePlaybackRequest(rows, rows.first { it.id == "ep2" })
         assertNotNull(request)
         request!!
         assertTrue(request.offline)
@@ -91,7 +92,7 @@ class OfflinePlaybackQueueTest {
     fun offersNextEpisodeOnlineWhenOnlyTheCurrentEpisodeIsDownloaded() {
         val rows = listOf(row("ep1", episode = 1, totalEpisodes = 12))
 
-        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        val request = DownloadRules.offlinePlaybackRequest(rows, rows.first())
         assertNotNull(request)
         request!!
         assertEquals((1..12).toList(), request.episodes.map { it.number })
@@ -107,7 +108,7 @@ class OfflinePlaybackQueueTest {
     fun unknownTotalStillOffersNextOnlineSlot() {
         val rows = listOf(row("ep5", episode = 5, totalEpisodes = 0))
 
-        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        val request = DownloadRules.offlinePlaybackRequest(rows, rows.first())
         assertNotNull(request)
         request!!
         assertEquals((1..6).toList(), request.episodes.map { it.number })
@@ -124,7 +125,7 @@ class OfflinePlaybackQueueTest {
                 row("ep2-dub", episode = 2, audio = AudioTrack.DUBLADO),
             )
 
-        val request = DownloadsViewModel.offlinePlaybackRequest(rows, rows.first())
+        val request = DownloadRules.offlinePlaybackRequest(rows, rows.first())
         assertNotNull(request)
         assertEquals(listOf(1, 2), request!!.episodes.map { it.number })
         assertEquals(0, request.startIndex)
@@ -144,7 +145,7 @@ class OfflinePlaybackQueueTest {
             )
         val clicked = rows.first { it.id == "ep2-b" }
 
-        val request = DownloadsViewModel.offlinePlaybackRequest(rows, clicked)
+        val request = DownloadRules.offlinePlaybackRequest(rows, clicked)
         assertNotNull(request)
         assertEquals(listOf(1, 2, 3), request!!.episodes.map { it.number })
         assertEquals(listOf("ep2-b", "ep3-b"), request.episodes.drop(1).map { it.url.substringAfterLast('/').substringBefore('.') })
@@ -157,7 +158,7 @@ class OfflinePlaybackQueueTest {
     @Test
     fun clickedRowWithoutMetadataCannotBuildRequest() {
         val row =
-            DownloadsViewModel.Row(
+            DownloadRow(
                 id = "unknown",
                 meta = null,
                 state = Download.STATE_COMPLETED,
@@ -165,6 +166,6 @@ class OfflinePlaybackQueueTest {
                 contentLength = 1L,
                 uri = "https://cdn.example.com/unknown.m3u8",
             )
-        assertNull(DownloadsViewModel.offlinePlaybackRequest(listOf(row), row))
+        assertNull(DownloadRules.offlinePlaybackRequest(listOf(row), row))
     }
 }

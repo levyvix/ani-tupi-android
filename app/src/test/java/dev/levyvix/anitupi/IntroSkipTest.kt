@@ -1,6 +1,6 @@
 package dev.levyvix.anitupi
 
-import dev.levyvix.anitupi.data.model.IntroSkip
+import dev.levyvix.anitupi.domain.IntroSkip
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

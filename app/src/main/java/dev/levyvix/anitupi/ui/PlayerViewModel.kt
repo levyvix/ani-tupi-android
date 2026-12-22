@@ -1,20 +1,21 @@
 package dev.levyvix.anitupi.ui
-
 import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.levyvix.anitupi.AniTupiApp
 import dev.levyvix.anitupi.data.model.AppSettings
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.PlaybackProgress
+import dev.levyvix.anitupi.domain.PlaybackRules
+import dev.levyvix.anitupi.domain.SettingsRules
+import dev.levyvix.anitupi.domain.TrackingPolicy
 import dev.levyvix.anitupi.download.Downloads
-import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
-import dev.levyvix.anitupi.playback.TrackingPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +74,7 @@ class PlayerViewModel(
         val index = request.startIndex.coerceIn(0, (request.episodes.size - 1).coerceAtLeast(0))
         val defaultSpeed =
             container.settings.state.value.defaultPlaybackSpeed
-                .coerceIn(MIN_SPEED, MAX_SPEED)
+                .let(SettingsRules::clampSpeed)
         _state.value = State(request = request, episodeIndex = index, playbackSpeed = defaultSpeed)
         loadCurrent()
     }
@@ -195,7 +196,7 @@ class PlayerViewModel(
         request: PlaybackRequest,
         episode: Episode,
     ): List<Episode> {
-        val audio = AudioTrack.normalize(episode.audio) ?: AudioTrack.LEGENDADO
+        val audio = AudioTrack.normalizedOrLegendado(episode.audio)
         val season = episode.season.coerceAtLeast(1)
         val episodes =
             runCatching {
@@ -210,7 +211,7 @@ class PlayerViewModel(
             }.getOrNull().orEmpty()
         return episodes.filter {
             it.season == season &&
-                (AudioTrack.normalize(it.audio) ?: AudioTrack.LEGENDADO) == audio
+                AudioTrack.normalizedOrLegendado(it.audio) == audio
         }
     }
 
@@ -248,20 +249,12 @@ class PlayerViewModel(
     ) {
         val s = _state.value
         val currentRequest = s.request ?: return
-        if (currentRequest.source != request.source || currentRequest.animeUrl != request.animeUrl) return
-        val mergedByNumber = LinkedHashMap<Int, Episode>()
-        for (catalogEpisode in catalog) mergedByNumber[catalogEpisode.number] = catalogEpisode
-        val currentByNumber = currentRequest.episodes.associateBy { it.number }
-        for (number in request.offlineEpisodeNumbers) {
-            currentByNumber[number]?.let { mergedByNumber[number] = it }
-        }
-        val merged = mergedByNumber.values.sortedBy { it.number }
-        val index = merged.indexOfFirst { it.number == resolvedEpisode.number }
-        if (index < 0) return
-        val episode = merged[index]
+        val (mergedRequest, index) =
+            PlaybackRules.mergeOfflineCatalog(currentRequest, request, resolvedEpisode, catalog) ?: return
+        val episode = mergedRequest.episodes[index]
         _state.value =
             s.copy(
-                request = currentRequest.copy(episodes = merged),
+                request = mergedRequest,
                 episodeIndex = index,
                 episode = episode,
             )
@@ -312,7 +305,7 @@ class PlayerViewModel(
         }
         if (positionMs == lastSavedPositionMs && durationMs <= lastSavedDurationMs) return
         val now = SystemClock.elapsedRealtime()
-        if (lastPositionSaveAt > 0L && now - lastPositionSaveAt < POSITION_SAVE_INTERVAL_MS) return
+        if (lastPositionSaveAt > 0L && now - lastPositionSaveAt < SettingsRules.POSITION_SAVE_INTERVAL_MS) return
         savePosition(request, episode, positionMs, durationMs)
         lastSavedPositionMs = positionMs
         lastSavedDurationMs = durationMs
@@ -477,15 +470,8 @@ class PlayerViewModel(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        val clamped = speed.let(SettingsRules::clampSpeed)
         _state.value = _state.value.copy(playbackSpeed = clamped)
-    }
-
-    companion object {
-        const val MIN_SPEED = 1f
-        const val MAX_SPEED = 2.5f
-        const val POSITION_SAVE_INTERVAL_MS = 2_000L
-        val SPEED_OPTIONS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f)
     }
 
     fun clearErrorAndRetry() {

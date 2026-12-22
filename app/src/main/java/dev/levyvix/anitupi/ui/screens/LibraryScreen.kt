@@ -63,9 +63,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlStatus
-import dev.levyvix.anitupi.data.model.LibraryFilter
-import dev.levyvix.anitupi.data.model.LibrarySort
-import dev.levyvix.anitupi.data.model.LibrarySortMode
+import dev.levyvix.anitupi.domain.AiringRules
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.LibraryFilter
+import dev.levyvix.anitupi.domain.LibraryRules
+import dev.levyvix.anitupi.domain.LibrarySort
+import dev.levyvix.anitupi.domain.LibrarySortMode
 import dev.levyvix.anitupi.ui.AniListAuthActivity
 import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -362,7 +365,7 @@ fun LibraryScreen(
                         }
                     }
                     selected == AlStatus.PLANNING -> {
-                        val sections = LibraryViewModel.plannedSections(entries)
+                        val sections = LibraryRules.plannedSections(entries)
                         item { SectionHeader("Já lançados · ${sections.released.size}") }
                         if (sections.released.isEmpty()) {
                             item { PlannedSectionEmpty("Nenhum anime já lançado por aqui.") }
@@ -604,7 +607,7 @@ private fun LibraryEntryRow(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.accent,
                     )
-                    if (media.status == "RELEASING") {
+                    if (AiringRules.isReleasing(media)) {
                         val next = media.nextAiringEpisode
                         Pill(
                             text = next?.let { "próximo EP ${it.episode}" } ?: "em lançamento",
@@ -686,7 +689,7 @@ private fun LibraryEditDialog(
                                 .border(1.dp, if (active) colors.accent else colors.border, RoundedCornerShape(Dimens.smallRadius))
                                 .clickable {
                                     status = option
-                                    if (option == AlStatus.COMPLETED && total > 0) progress = total
+                                    progress = AniListRules.progressForStatus(option, progress, total)
                                 }.padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
                             Text(

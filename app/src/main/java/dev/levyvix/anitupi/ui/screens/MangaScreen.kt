@@ -40,9 +40,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.levyvix.anitupi.data.manga.MangaFormat
 import dev.levyvix.anitupi.data.manga.MangaHistoryEntry
 import dev.levyvix.anitupi.data.manga.MangaSummary
+import dev.levyvix.anitupi.domain.MangaFormat
 import dev.levyvix.anitupi.ui.MangaViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState

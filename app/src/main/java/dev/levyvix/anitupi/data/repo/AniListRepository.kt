@@ -6,10 +6,10 @@ import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AlViewer
 import dev.levyvix.anitupi.data.anilist.AniListClient
-import dev.levyvix.anitupi.data.anilist.BrowseFilters
 import dev.levyvix.anitupi.data.model.AniListToken
-import dev.levyvix.anitupi.data.model.TextUtils
-import dev.levyvix.anitupi.playback.WatchProgressSync
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.BrowseFilters
+import dev.levyvix.anitupi.domain.WatchProgressSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -51,7 +51,7 @@ class AniListRepository(
     suspend fun login(rawInput: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
-                val token = parseToken(rawInput)
+                val token = AniListRules.parseToken(rawInput)
                 if (token.isBlank()) throw IllegalArgumentException("Token vazio")
                 val viewer =
                     client.viewer(token)
@@ -94,13 +94,7 @@ class AniListRepository(
             _loading.value = true
             try {
                 val entries = client.userLists(token, userId)
-                val grouped =
-                    AlStatus.entries.associateWith { status ->
-                        entries
-                            .filter { it.status == status.raw && it.media != null }
-                            .sortedByDescending { it.updatedAt ?: 0L }
-                    }
-                _lists.value = grouped
+                _lists.value = AniListRules.groupLists(entries)
                 listsLoaded = true
                 _error.value = null
                 true
@@ -195,18 +189,14 @@ class AniListRepository(
         }
 
     /** Resolves an AniList ID from loaded lists when a legacy download has no ID. */
-    fun findMediaId(animeTitle: String): Int? {
-        val normalized = TextUtils.normalizeSourceTitle(animeTitle)
-        if (normalized.isBlank()) return null
-        return _lists.value.values
+    fun findMediaId(animeTitle: String): Int? =
+        _lists.value.values
             .flatten()
             .firstOrNull { entry ->
                 val media = entry.media ?: return@firstOrNull false
-                media.searchTitles.any { TextUtils.normalizeSourceTitle(it) == normalized } ||
-                    TextUtils.normalizeSourceTitle(media.displayTitle) == normalized
+                AniListRules.mediaMatchesTitle(media, animeTitle)
             }?.media
             ?.id
-    }
 
     /** Persists a watched episode so it is synced even if playback exits or goes offline. */
     fun queueWatched(
@@ -291,16 +281,6 @@ class AniListRepository(
     }
 
     companion object {
-        fun parseToken(input: String): String {
-            val trimmed = input.trim()
-            return when {
-                "#access_token=" in trimmed -> trimmed.substringAfter("#access_token=").substringBefore("&")
-                "%23access_token=" in trimmed -> trimmed.substringAfter("%23access_token=").substringBefore("&")
-                "access_token=" in trimmed -> trimmed.substringAfter("access_token=").substringBefore("&")
-                else -> trimmed
-            }.trim()
-        }
-
         const val CLIENT_ID = 38122
         const val AUTH_URL =
             "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"

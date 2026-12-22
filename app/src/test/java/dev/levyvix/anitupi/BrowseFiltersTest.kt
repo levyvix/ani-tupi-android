@@ -1,13 +1,13 @@
 package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.anilist.AlMedia
-import dev.levyvix.anitupi.data.anilist.BrowseFilters
-import dev.levyvix.anitupi.data.anilist.BrowsePaging
-import dev.levyvix.anitupi.data.anilist.BrowsePreset
-import dev.levyvix.anitupi.data.anilist.BrowseSort
-import dev.levyvix.anitupi.data.anilist.MediaFormat
-import dev.levyvix.anitupi.data.anilist.MediaSeason
-import dev.levyvix.anitupi.data.anilist.MediaStatus
+import dev.levyvix.anitupi.domain.BrowseFilters
+import dev.levyvix.anitupi.domain.BrowsePaging
+import dev.levyvix.anitupi.domain.BrowsePreset
+import dev.levyvix.anitupi.domain.BrowseSort
+import dev.levyvix.anitupi.domain.MediaFormat
+import dev.levyvix.anitupi.domain.MediaSeason
+import dev.levyvix.anitupi.domain.MediaStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

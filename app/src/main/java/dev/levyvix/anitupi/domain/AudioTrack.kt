@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
 
 import java.util.Locale
 
@@ -31,6 +31,21 @@ object AudioTrack {
             else -> null
         }
     }
+
+    /** Resolves audio from explicit metadata, params, title, URL, then defaults to legendado. */
+    fun normalizedOrLegendado(raw: String?): String = normalize(raw) ?: LEGENDADO
+
+    fun resolve(
+        audio: String?,
+        params: Map<String, String> = emptyMap(),
+        title: String? = null,
+        url: String? = null,
+    ): String =
+        normalize(audio)
+            ?: normalize(params["audio"])
+            ?: detect(title)
+            ?: detect(url)
+            ?: LEGENDADO
 
     fun label(audio: String?): String? =
         when (normalize(audio)) {
