@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.1](https://github.com/levyvix/ani-tupi-android/compare/v0.13.0...v0.13.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* centraliza regras de negócio e corrige monitor de downloads ([#64](https://github.com/levyvix/ani-tupi-android/issues/64)) ([81a4db1](https://github.com/levyvix/ani-tupi-android/commit/81a4db1c4ff0a7642233a320de46601fa537ada0))
+* inclui animes no grace period nos lançamentos ([#62](https://github.com/levyvix/ani-tupi-android/issues/62)) ([b752e6e](https://github.com/levyvix/ani-tupi-android/commit/b752e6e751f689a4b17ff1636a008cd1d5b0dd92))
+
 ## [0.13.0](https://github.com/levyvix/ani-tupi-android/compare/v0.12.3...v0.13.0) (2026-12-22)
 
 
