@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.BrowsePreset
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.ui.HomeViewModel
@@ -63,6 +65,7 @@ fun HomeScreen(
     onOpenAnime: (Int) -> Unit,
     onContinueWatching: (HistoryEntry) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenBrowse: (BrowsePreset) -> Unit,
     onOpenManga: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -157,6 +160,29 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Pill("11 fontes")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            HairlineCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenBrowse(BrowsePreset.EXPLORE) },
+                contentPadding = 14.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Explore, null, tint = colors.textWeak, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Explorar catálogo",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.text,
+                        )
+                        Text(
+                            "Filtre por temporada, ano, formato, gênero e mais",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textTertiary,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -279,8 +305,10 @@ fun HomeScreen(
                 item {
                     SectionHeader(
                         title = "Em alta",
-                        actionLabel = "Sortear",
-                        onAction = { viewModel.surpriseMe()?.let { onOpenAnime(it.id) } },
+                        actionLabel = "Ver tudo",
+                        onAction = { onOpenBrowse(BrowsePreset.TRENDING) },
+                        secondaryActionLabel = "Sortear",
+                        onSecondaryAction = { viewModel.surpriseMe()?.let { onOpenAnime(it.id) } },
                     )
                 }
                 item {
@@ -300,7 +328,13 @@ fun HomeScreen(
                 }
             }
             if (state.seasonal.isNotEmpty()) {
-                item { SectionHeader(title = "Nesta temporada") }
+                item {
+                    SectionHeader(
+                        title = "Nesta temporada",
+                        actionLabel = "Ver tudo",
+                        onAction = { onOpenBrowse(BrowsePreset.SEASONAL) },
+                    )
+                }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.seasonal.take(15), key = { "s-${it.id}" }) { media ->
@@ -317,7 +351,13 @@ fun HomeScreen(
                 }
             }
             if (state.airing.isNotEmpty()) {
-                item { SectionHeader(title = "Em lançamento") }
+                item {
+                    SectionHeader(
+                        title = "Em lançamento",
+                        actionLabel = "Ver tudo",
+                        onAction = { onOpenBrowse(BrowsePreset.AIRING) },
+                    )
+                }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(state.airing.take(15), key = { "a-${it.id}" }) { media ->

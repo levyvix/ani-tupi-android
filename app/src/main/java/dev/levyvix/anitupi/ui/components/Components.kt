@@ -147,11 +147,50 @@ fun Pill(
 }
 
 @Composable
+fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+) {
+    val colors = LocalAniColors.current
+    val shape = RoundedCornerShape(Dimens.pillRadius)
+    Row(
+        modifier
+            .clip(shape)
+            .background(if (selected) colors.accent else colors.surface, shape)
+            .border(1.dp, if (selected) colors.accent else colors.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onAccent else colors.textWeak,
+            maxLines = 1,
+        )
+        if (trailingIcon != null) {
+            Icon(
+                trailingIcon,
+                null,
+                tint = if (selected) colors.onAccent else colors.textWeak,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
     val colors = LocalAniColors.current
     Row(
@@ -164,12 +203,20 @@ fun SectionHeader(
             color = colors.text,
             modifier = Modifier.weight(1f),
         )
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            Text(
+                secondaryActionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textWeak,
+                modifier = Modifier.clickable(onClick = onSecondaryAction).padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Text(
                 actionLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.accent,
-                modifier = Modifier.clickable(onClick = onAction).padding(4.dp),
+                modifier = Modifier.clickable(onClick = onAction).padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
     }

@@ -1,10 +1,12 @@
 package dev.levyvix.anitupi.data.repo
 
+import dev.levyvix.anitupi.data.anilist.AlBrowsePage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.anilist.AlViewer
 import dev.levyvix.anitupi.data.anilist.AniListClient
+import dev.levyvix.anitupi.data.anilist.BrowseFilters
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.playback.WatchProgressSync
@@ -139,6 +141,22 @@ class AniListRepository(
         withContext(Dispatchers.IO) {
             try {
                 Result.success(client.search(query))
+            } catch (e: Exception) {
+                _error.value = e.message
+                Result.failure(e)
+            }
+        }
+
+    suspend fun browse(
+        filters: BrowseFilters,
+        page: Int,
+        perPage: Int = 20,
+    ): Result<AlBrowsePage> =
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(client.browse(filters, page, perPage))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _error.value = e.message
                 Result.failure(e)

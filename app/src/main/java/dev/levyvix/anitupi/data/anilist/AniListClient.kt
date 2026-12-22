@@ -1,8 +1,10 @@
 package dev.levyvix.anitupi.data.anilist
 
 import dev.levyvix.anitupi.data.net.Http
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -73,6 +75,7 @@ class AniListClient(
                         is Double -> put(key, value)
                         is Boolean -> put(key, value)
                         is String -> put(key, value)
+                        is List<*> -> put(key, JsonArray(value.map { JsonPrimitive(it.toString()) }))
                         else -> put(key, value.toString())
                     }
                 }
@@ -137,72 +140,90 @@ class AniListClient(
         }
     }
 
-    fun trending(
+    fun browse(
+        filters: BrowseFilters,
         page: Int = 1,
         perPage: Int = 20,
-    ): List<AlMedia> {
+    ): AlBrowsePage {
         val gql =
             """
-            query (${'$'}page: Int, ${'$'}perPage: Int) {
+            query (
+              ${'$'}page: Int,
+              ${'$'}perPage: Int,
+              ${'$'}season: MediaSeason,
+              ${'$'}seasonYear: Int,
+              ${'$'}format: MediaFormat,
+              ${'$'}status: MediaStatus,
+              ${'$'}genre: String,
+              ${'$'}sort: [MediaSort]
+            ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
                 pageInfo { hasNextPage currentPage }
-                media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { $mediaFields }
+                media(
+                  type: ANIME,
+                  season: ${'$'}season,
+                  seasonYear: ${'$'}seasonYear,
+                  format: ${'$'}format,
+                  status: ${'$'}status,
+                  genre: ${'$'}genre,
+                  sort: ${'$'}sort,
+                  isAdult: false
+                ) { $mediaFields }
               }
             }
             """.trimIndent()
-        return execute(gql, mapOf("page" to page, "perPage" to perPage)) {
-            decode<AlPageData>(it).Page?.media.orEmpty()
+        // AniList treats explicit null filters as "no match", so omit unset variables.
+        val variables =
+            buildMap<String, Any?> {
+                put("page", page)
+                put("perPage", perPage)
+                put("sort", listOf(filters.sort.raw))
+                filters.season?.let { put("season", it.raw) }
+                filters.year?.let { put("seasonYear", it) }
+                filters.format?.let { put("format", it.raw) }
+                filters.status?.let { put("status", it.raw) }
+                filters.genre?.let { put("genre", it) }
+            }
+        return execute(gql, variables) { data ->
+            val pageData = decode<AlPageData>(data).Page
+            AlBrowsePage(
+                items = pageData?.media.orEmpty(),
+                hasNextPage = pageData?.pageInfo?.hasNextPage == true,
+            )
         }
     }
+
+    fun trending(
+        page: Int = 1,
+        perPage: Int = 20,
+    ): List<AlMedia> = browse(BrowseFilters(sort = BrowseSort.TRENDING), page, perPage).items
 
     fun popularThisSeason(
         page: Int = 1,
         perPage: Int = 20,
-    ): List<AlMedia> {
-        val gql =
-            """
-            query (${'$'}page: Int, ${'$'}perPage: Int, ${'$'}season: MediaSeason, ${'$'}year: Int) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: ANIME, season: ${'$'}season, seasonYear: ${'$'}year, sort: POPULARITY_DESC, isAdult: false) { $mediaFields }
-              }
-            }
-            """.trimIndent()
-        val now = java.util.Calendar.getInstance()
-        val month = now.get(java.util.Calendar.MONTH)
-        val season =
-            when (month) {
-                in 0..2 -> "WINTER"
-                in 3..5 -> "SPRING"
-                in 6..8 -> "SUMMER"
-                else -> "FALL"
-            }
-        return execute(
-            gql,
-            mapOf(
-                "page" to page,
-                "perPage" to perPage,
-                "season" to season,
-                "year" to now.get(java.util.Calendar.YEAR),
+    ): List<AlMedia> =
+        browse(
+            BrowseFilters(
+                sort = BrowseSort.POPULARITY,
+                season = MediaSeason.current(),
+                year = MediaSeason.currentYear(),
             ),
-        ) { decode<AlPageData>(it).Page?.media.orEmpty() }
-    }
+            page,
+            perPage,
+        ).items
 
     fun airingNow(
         page: Int = 1,
         perPage: Int = 25,
-    ): List<AlMedia> {
-        val gql =
-            """
-            query (${'$'}page: Int, ${'$'}perPage: Int) {
-              Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: ANIME, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { $mediaFields }
-              }
-            }
-            """.trimIndent()
-        return execute(gql, mapOf("page" to page, "perPage" to perPage)) {
-            decode<AlPageData>(it).Page?.media.orEmpty()
-        }
-    }
+    ): List<AlMedia> =
+        browse(
+            BrowseFilters(
+                sort = BrowseSort.POPULARITY,
+                status = MediaStatus.RELEASING,
+            ),
+            page,
+            perPage,
+        ).items
 
     fun media(
         id: Int,
