@@ -44,6 +44,15 @@ Emulador: AVD `AniTupi` (API 36, x86_64, KVM). Use `scripts/run-emulator.sh` e
 - Kotlin/Compose apenas; sem React Native/Flutter/KMP UI.
 - ViewModels orquestram; plugins (`data/plugins/*Plugin.kt`) são adaptadores puros e
   síncronos, sem imports de `services`/UI. O contrato está em `ScraperPlugin.kt`.
+- Regras de negócio compartilhadas ficam em `domain/` como objetos puros, reutilizados por
+  ViewModels, telas, workers, repositórios e clientes. ViewModels/telas/workers apenas
+  orquestram e chamam essas regras; não duplicar lógica ou constantes de negócio (ex.: grace
+  period, status AniList, progresso, filtros, downloads, player, mangá e atualizações).
+  Regras novas ou alteradas entram em `domain/` com teste unitário em `app/src/test`.
+- Monitor de lançamentos: `airing/AiringWorker.kt` apenas orquestra; elegibilidade, grace
+  period e episódios pendentes ficam em `domain/AiringRules.kt`, correspondência de
+  títulos/temporadas em `domain/DetailRules.kt` e regras de download em
+  `domain/DownloadRules.kt`.
 - `AnimeRepository` é o único ponto que agrega plugins; `searchIncremental` entrega
   resultados parciais via callback conforme cada fonte responde (orçamento total de 25 s).
   Busca e descoberta de fontes na tela de detalhes devem ser sempre incrementais.
