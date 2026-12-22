@@ -9,6 +9,8 @@ import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.playback.WatchProgressSync
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -110,8 +112,14 @@ class AniListRepository(
 
     suspend fun refresh() {
         if (!isLoggedIn) return
-        refreshProfile()
-        if (refreshLists()) {
+        val listsRefreshed =
+            coroutineScope {
+                val profile = async { refreshProfile() }
+                val lists = async { refreshLists() }
+                profile.await()
+                lists.await()
+            }
+        if (listsRefreshed) {
             enqueueLocalHistoryProgress()
             if (drainPending()) refreshLists()
         }

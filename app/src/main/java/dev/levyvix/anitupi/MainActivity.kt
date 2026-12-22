@@ -44,8 +44,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -98,10 +99,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as AniTupiApp).container
         setContent {
-            val settings by container.settings.state.collectAsState()
+            // Only theme changes recompose the root; other settings update their own screens.
+            val theme by container.themeMode.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val darkTheme =
-                when (settings.theme) {
+                when (theme) {
                     "dark" -> true
                     "light" -> false
                     else -> systemDark
@@ -138,7 +140,7 @@ private fun AniTupiAppUi(container: AppContainer) {
     val showBottomBar = route in topLevelRoutes
     val colors = LocalAniColors.current
     val context = LocalContext.current
-    val pluginNames = container.plugins.all.associate { it.name to it.displayName }
+    val pluginNames = remember(container) { container.plugins.all.associate { it.name to it.displayName } }
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(colors.isDark) {
         val activity = context.findActivity()

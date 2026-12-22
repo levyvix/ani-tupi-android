@@ -188,8 +188,9 @@ class AiringWorker(
                 .Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_torii)
                 .setContentTitle(context.getString(R.string.airing_notification_title))
-                .setContentText(context.getString(R.string.airing_notification_text, count))
-                .setAutoCancel(true)
+                .setContentText(
+                    context.resources.getQuantityString(R.plurals.airing_notification_text, count, count),
+                ).setAutoCancel(true)
                 .build()
         manager.notify(AIRING_NOTIFICATION_ID, notification)
     }

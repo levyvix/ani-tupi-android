@@ -3,10 +3,11 @@ package dev.levyvix.anitupi.data.update
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.net.toUri
 import dev.levyvix.anitupi.BuildConfig
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.repo.SettingsRepository
@@ -241,12 +242,12 @@ class UpdateManager(
                 _state.value = UpdateState.Failed(apkError)
                 return false
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            if (!context.packageManager.canRequestPackageInstalls()) {
                 pendingInstallPath = file.absolutePath
                 val intent =
                     Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}"),
+                        "package:${context.packageName}".toUri(),
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
                 false
@@ -294,7 +295,7 @@ class UpdateManager(
             } catch (_: Exception) {
                 return null
             }
-        if (archive.longVersionCode < installed.longVersionCode) {
+        if (PackageInfoCompat.getLongVersionCode(archive) < PackageInfoCompat.getLongVersionCode(installed)) {
             return "O APK baixado tem uma versão anterior à instalada e não pode ser instalado por cima."
         }
         val archiveSigner = signerCertificate(archive)
@@ -324,7 +325,7 @@ class UpdateManager(
      */
     fun retryPendingInstallIfAllowed(): Boolean {
         val path = pendingInstallPath ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             return false
         }
         pendingInstallPath = null

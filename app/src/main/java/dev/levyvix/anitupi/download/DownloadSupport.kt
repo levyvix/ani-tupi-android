@@ -1,8 +1,8 @@
 package dev.levyvix.anitupi.download
 
 import android.content.Context
-import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -86,6 +86,7 @@ class HeaderDownloaderFactory(
     }
 }
 
+@OptIn(UnstableApi::class)
 object DownloadActions {
     fun downloadId(
         animeTitle: String,
@@ -146,7 +147,7 @@ object DownloadActions {
                 val id = downloadId(animeTitle, episodeNumber, source, audio)
                 val builder =
                     DownloadRequest
-                        .Builder(id, Uri.parse(chosenUrl))
+                        .Builder(id, chosenUrl.toUri())
                         .setData(Http.json.encodeToString(DownloadMeta.serializer(), meta).toByteArray())
                 if (chosenUrl.contains(".m3u8") || chosenUrl.contains("m3u8")) {
                     builder.setMimeType(MimeTypes.APPLICATION_M3U8)

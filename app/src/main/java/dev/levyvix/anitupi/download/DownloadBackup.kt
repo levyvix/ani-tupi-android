@@ -9,6 +9,8 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.annotation.OptIn
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.DatabaseProvider
@@ -237,9 +239,7 @@ object DownloadBackup {
         }
         context
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TREE_URI, treeUri.toString())
-            .apply()
+            .edit { putString(KEY_TREE_URI, treeUri.toString()) }
         var restored = 0
         mutex.withLock {
             runCatching {
@@ -435,7 +435,7 @@ object DownloadBackup {
             } else {
                 AndroidBase64.decode(m.dataBase64, AndroidBase64.NO_WRAP)
             }
-        val builder = DownloadRequest.Builder(m.id, Uri.parse(m.uri))
+        val builder = DownloadRequest.Builder(m.id, m.uri.toUri())
         if (m.mimeType.isNotEmpty()) builder.setMimeType(m.mimeType)
         if (!m.customCacheKey.isNullOrEmpty()) builder.setCustomCacheKey(m.customCacheKey)
         if (data != null) builder.setData(data)
@@ -724,7 +724,7 @@ object DownloadBackup {
             context
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_TREE_URI, null)
-                ?.let { Uri.parse(it) }
+                ?.toUri()
                 ?: return
         listTreeBackups(context, treeUri)
             .filter { it.name == name }

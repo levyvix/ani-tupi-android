@@ -1,5 +1,7 @@
 package dev.levyvix.anitupi.playback
 
+import java.util.Locale
+
 /** Pure sleep-timer rules shared by the player and unit tests. */
 object SleepTimer {
     val OPTIONS_MINUTES = listOf(15, 30, 45, 60)
@@ -25,6 +27,6 @@ object SleepTimer {
         val totalSeconds = (remainingMs - 1L) / 1000L + 1L
         val minutes = totalSeconds / 60L
         val seconds = totalSeconds % 60L
-        return String.format("%02d:%02d", minutes, seconds)
+        return String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 }

@@ -105,15 +105,11 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
-    implementation(libs.androidx.browser)
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
@@ -126,7 +122,6 @@ dependencies {
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.hls)
-    implementation(libs.media3.dash)
     implementation(libs.media3.ui)
 
     testImplementation(libs.junit)

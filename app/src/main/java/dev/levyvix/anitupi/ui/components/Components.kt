@@ -265,8 +265,8 @@ fun EmptyState(
 @Composable
 fun ErrorState(
     message: String,
-    onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
 ) {
     val colors = LocalAniColors.current
     Column(
@@ -289,8 +289,8 @@ fun ErrorState(
 @Composable
 fun ScreenTitle(
     title: String,
-    subtitle: String? = null,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     val colors = LocalAniColors.current
     Column(modifier) {

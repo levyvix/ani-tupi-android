@@ -1,8 +1,10 @@
 package dev.levyvix.anitupi.ui
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -39,6 +41,7 @@ import dev.levyvix.anitupi.ui.theme.LocalAniColors
  * AniList implicit-grant login in a WebView. AniList redirects to its pin page
  * with `#access_token=...`; we capture the token and return it to the caller.
  */
+@SuppressLint("SetJavaScriptEnabled")
 class AniListAuthActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,8 +86,16 @@ class AniListAuthActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebView(ctx).apply {
+                                // The AniList OAuth page requires JavaScript; keep the WebView
+                                // sandboxed from local files, mixed content and external hosts.
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.javaScriptCanOpenWindowsAutomatically = false
+                                settings.setSupportMultipleWindows(false)
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.safeBrowsingEnabled = true
                                 webViewClient =
                                     object : WebViewClient() {
                                         private fun handle(url: String?): Boolean {
@@ -121,11 +132,17 @@ class AniListAuthActivity : ComponentActivity() {
                                         override fun shouldOverrideUrlLoading(
                                             view: WebView?,
                                             request: WebResourceRequest?,
-                                        ): Boolean = handle(request?.url?.toString())
+                                        ): Boolean {
+                                            val url = request?.url?.toString() ?: return false
+                                            if (handle(url)) return true
+                                            val host = request.url.host.orEmpty()
+                                            return host != "anilist.co" && !host.endsWith(".anilist.co")
+                                        }
                                     }
                                 loadUrl(AniListRepository.AUTH_URL)
                             }
                         },
+                        onRelease = { webView -> webView.destroy() },
                     )
                 }
             }

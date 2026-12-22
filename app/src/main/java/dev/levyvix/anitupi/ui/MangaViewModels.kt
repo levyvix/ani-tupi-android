@@ -12,6 +12,7 @@ import dev.levyvix.anitupi.data.manga.MangaHistoryEntry
 import dev.levyvix.anitupi.data.manga.MangaSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -168,12 +169,25 @@ class MangaDetailViewModel(
         _state.value = State(loading = true, chaptersLoading = true)
         loadJob =
             viewModelScope.launch {
+                // Detail and chapter feed are independent endpoints; request them together.
+                val chaptersDeferred =
+                    async {
+                        try {
+                            Result.success(container.manga.chapters(mangaId))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure(e)
+                        }
+                    }
                 val detail =
                     try {
                         container.manga.detail(mangaId)
                     } catch (e: CancellationException) {
+                        chaptersDeferred.cancel()
                         throw e
                     } catch (e: Exception) {
+                        chaptersDeferred.cancel()
                         _state.value =
                             State(
                                 loading = false,
@@ -183,20 +197,21 @@ class MangaDetailViewModel(
                         return@launch
                     }
                 _state.update { it.copy(loading = false, detail = detail) }
-                try {
-                    val chapters = container.manga.chapters(mangaId)
-                    _state.update { it.copy(chapters = chapters, chaptersLoading = false) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    _state.update {
-                        it.copy(
-                            chapters = emptyList(),
-                            chaptersLoading = false,
-                            chaptersError = e.friendlyMessage("Não foi possível carregar os capítulos."),
-                        )
-                    }
-                }
+                val chaptersResult = chaptersDeferred.await()
+                chaptersResult.fold(
+                    onSuccess = { chapters ->
+                        _state.update { it.copy(chapters = chapters, chaptersLoading = false) }
+                    },
+                    onFailure = { e ->
+                        _state.update {
+                            it.copy(
+                                chapters = emptyList(),
+                                chaptersLoading = false,
+                                chaptersError = e.friendlyMessage("Não foi possível carregar os capítulos."),
+                            )
+                        }
+                    },
+                )
             }
     }
 

@@ -1,6 +1,8 @@
 package dev.levyvix.anitupi.data.repo
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
@@ -34,7 +36,7 @@ abstract class JsonStore<T>(
     }
 
     protected fun save(value: T) {
-        prefs.edit().putString(key, Http.json.encodeToString(serializer, value)).apply()
+        prefs.edit { putString(key, Http.json.encodeToString(serializer, value)) }
         _state.value = value
     }
 }
@@ -246,16 +248,16 @@ class AuthRepository(
     private fun loadOrRestore(): AniListToken? {
         load()?.let { return it }
         val backup = readBackup() ?: return null
-        prefs.edit().putString(key, Http.json.encodeToString(AniListToken.serializer(), backup)).apply()
+        prefs.edit { putString(key, Http.json.encodeToString(AniListToken.serializer(), backup)) }
         return backup
     }
 
     private fun save(value: AniListToken?) {
         if (value == null) {
-            prefs.edit().remove(key).apply()
+            prefs.edit { remove(key) }
             deleteBackup()
         } else {
-            prefs.edit().putString(key, Http.json.encodeToString(AniListToken.serializer(), value)).apply()
+            prefs.edit { putString(key, Http.json.encodeToString(AniListToken.serializer(), value)) }
             writeBackup(value)
         }
         _state.value = value
@@ -360,14 +362,13 @@ class AuthRepository(
             val externalUri = prefs.getString(EXT_BACKUP_URI, null)
             if (prefs.getBoolean(EXT_BACKUP_ACTIVE, false) && externalUri != null) {
                 runCatching {
-                    appContext.contentResolver.delete(android.net.Uri.parse(externalUri), null, null)
+                    appContext.contentResolver.delete(externalUri.toUri(), null, null)
                 }
             }
-            prefs
-                .edit()
-                .remove(EXT_BACKUP_ACTIVE)
-                .remove(EXT_BACKUP_URI)
-                .apply()
+            prefs.edit {
+                remove(EXT_BACKUP_ACTIVE)
+                remove(EXT_BACKUP_URI)
+            }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 findBackupUris().forEach { uri ->
                     appContext.contentResolver.delete(uri, null, null)
@@ -389,11 +390,10 @@ class AuthRepository(
 
     fun saveToken(token: AniListToken) {
         // Novo login (ou troca de conta) volta a manter o backup automático em Downloads.
-        prefs
-            .edit()
-            .remove(EXT_BACKUP_ACTIVE)
-            .remove(EXT_BACKUP_URI)
-            .apply()
+        prefs.edit {
+            remove(EXT_BACKUP_ACTIVE)
+            remove(EXT_BACKUP_URI)
+        }
         save(token)
     }
 
@@ -434,11 +434,10 @@ class AuthRepository(
                 android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
-        prefs
-            .edit()
-            .putBoolean(EXT_BACKUP_ACTIVE, true)
-            .putString(EXT_BACKUP_URI, uri.toString())
-            .apply()
+        prefs.edit {
+            putBoolean(EXT_BACKUP_ACTIVE, true)
+            putString(EXT_BACKUP_URI, uri.toString())
+        }
         save(token)
         return true
     }

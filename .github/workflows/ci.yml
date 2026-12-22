@@ -39,5 +39,5 @@ jobs:
           yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           "$SDKMGR" "platform-tools" "platforms;android-37.1" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: ktlint, unit tests and debug APK
+      - name: ktlint, unit tests, lint and debug APK
         run: ./scripts/check.sh --stacktrace
