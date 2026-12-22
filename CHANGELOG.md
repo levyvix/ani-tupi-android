@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.3](https://github.com/levyvix/ani-tupi-android/compare/v0.12.2...v0.12.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* sincroniza progresso de episódios baixados com AniList ([#56](https://github.com/levyvix/ani-tupi-android/issues/56)) ([83c4c62](https://github.com/levyvix/ani-tupi-android/commit/83c4c6220ff573a1893324f5d23e75c5133fa3be))
+
+
+### Performance Improvements
+
+* otimiza inicialização, rede e renderização Compose ([#58](https://github.com/levyvix/ani-tupi-android/issues/58)) ([b2ee5bc](https://github.com/levyvix/ani-tupi-android/commit/b2ee5bc47ecf2699581c8a68809336259dc94e20))
+
 ## [0.12.2](https://github.com/levyvix/ani-tupi-android/compare/v0.12.1...v0.12.2) (2026-12-20)
 
 
