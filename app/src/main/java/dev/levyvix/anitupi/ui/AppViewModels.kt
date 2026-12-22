@@ -12,6 +12,13 @@ import dev.levyvix.anitupi.airing.AiringScheduler
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
+import dev.levyvix.anitupi.data.anilist.BrowseFilters
+import dev.levyvix.anitupi.data.anilist.BrowsePaging
+import dev.levyvix.anitupi.data.anilist.BrowsePreset
+import dev.levyvix.anitupi.data.anilist.BrowseSort
+import dev.levyvix.anitupi.data.anilist.MediaFormat
+import dev.levyvix.anitupi.data.anilist.MediaSeason
+import dev.levyvix.anitupi.data.anilist.MediaStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
@@ -201,6 +208,123 @@ class HomeViewModel(
 
     fun clearRandomPick() {
         _state.value = _state.value.copy(randomPick = null)
+    }
+}
+
+class BrowseViewModel(
+    private val container: AppContainer,
+    preset: BrowsePreset,
+) : ViewModel() {
+    data class State(
+        val filters: BrowseFilters,
+        val items: List<AlMedia> = emptyList(),
+        val page: Int = 1,
+        val hasNext: Boolean = false,
+        val loading: Boolean = true,
+        val loadingMore: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _state = MutableStateFlow(State(filters = BrowseFilters.forPreset(preset)))
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private var job: Job? = null
+    private var generation = 0
+
+    init {
+        load(reset = true)
+    }
+
+    fun setSort(sort: BrowseSort) = updateFilters { it.copy(sort = sort) }
+
+    fun setSeason(season: MediaSeason?) = updateFilters { it.withSeason(season, MediaSeason.currentYear()) }
+
+    fun setYear(year: Int?) = updateFilters { it.withYear(year) }
+
+    fun setFormat(format: MediaFormat?) = updateFilters { it.copy(format = format) }
+
+    fun setStatus(status: MediaStatus?) = updateFilters { it.copy(status = status) }
+
+    fun setGenre(genre: String?) = updateFilters { it.copy(genre = genre) }
+
+    fun clearFilters() = updateFilters { BrowseFilters(sort = it.sort) }
+
+    fun retry() {
+        val current = _state.value
+        if (current.loading || current.loadingMore) return
+        if (current.items.isEmpty()) load(reset = true) else load(reset = false)
+    }
+
+    fun loadMore() {
+        val current = _state.value
+        if (current.loading || current.loadingMore || current.error != null || !current.hasNext) return
+        load(reset = false)
+    }
+
+    private fun updateFilters(transform: (BrowseFilters) -> BrowseFilters) {
+        val next = transform(_state.value.filters)
+        if (next == _state.value.filters) return
+        _state.value = _state.value.copy(filters = next)
+        load(reset = true)
+    }
+
+    private fun load(reset: Boolean) {
+        val filters = _state.value.filters
+        val page = if (reset) 1 else _state.value.page + 1
+        val requestGeneration =
+            if (reset) {
+                job?.cancel()
+                generation += 1
+                generation
+            } else {
+                generation
+            }
+        _state.value =
+            if (reset) {
+                _state.value.copy(
+                    items = emptyList(),
+                    page = 1,
+                    hasNext = false,
+                    loading = true,
+                    loadingMore = false,
+                    error = null,
+                )
+            } else {
+                _state.value.copy(loadingMore = true, error = null)
+            }
+        job =
+            viewModelScope.launch {
+                val result = container.anilistRepo.browse(filters, page)
+                if (requestGeneration != generation) return@launch
+                result.fold(
+                    onSuccess = { pageData ->
+                        val current = _state.value
+                        val items =
+                            if (reset) {
+                                pageData.items
+                            } else {
+                                BrowsePaging.append(current.items, pageData.items)
+                            }
+                        _state.value =
+                            current.copy(
+                                items = items,
+                                page = page,
+                                hasNext = pageData.hasNextPage,
+                                loading = false,
+                                loadingMore = false,
+                                error = null,
+                            )
+                    },
+                    onFailure = { error ->
+                        _state.value =
+                            _state.value.copy(
+                                loading = false,
+                                loadingMore = false,
+                                error = error.message ?: "Não foi possível carregar o catálogo",
+                            )
+                    },
+                )
+            }
     }
 }
 

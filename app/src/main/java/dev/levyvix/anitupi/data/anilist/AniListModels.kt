@@ -160,6 +160,11 @@ data class AlMediaPage(
     val media: List<AlMedia>? = null,
 )
 
+data class AlBrowsePage(
+    val items: List<AlMedia>,
+    val hasNextPage: Boolean,
+)
+
 @Serializable
 data class AlListGroup(
     val name: String? = null,

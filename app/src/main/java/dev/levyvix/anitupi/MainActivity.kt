@@ -65,9 +65,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.levyvix.anitupi.data.anilist.BrowsePreset
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.playback.PlaybackProgress
 import dev.levyvix.anitupi.playback.PlaybackRequest
+import dev.levyvix.anitupi.ui.BrowseViewModel
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.HistoryViewModel
@@ -79,6 +81,7 @@ import dev.levyvix.anitupi.ui.MangaViewModel
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
+import dev.levyvix.anitupi.ui.screens.BrowseScreen
 import dev.levyvix.anitupi.ui.screens.DetailScreen
 import dev.levyvix.anitupi.ui.screens.DownloadsScreen
 import dev.levyvix.anitupi.ui.screens.HistoryScreen
@@ -218,6 +221,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 )
                             },
                             onOpenSearch = { selectTab("search") },
+                            onOpenBrowse = { preset -> navController.navigate("browse/${preset.routeArg}") },
                             onOpenManga = { navController.navigate("manga") },
                             onOpenHistory = { navController.navigate("history") },
                             onOpenProfile = { selectTab("library") },
@@ -306,6 +310,31 @@ private fun AniTupiAppUi(container: AppContainer) {
                                     ),
                                 )
                             },
+                        )
+                    }
+                }
+
+                composable(
+                    route = "browse/{preset}",
+                    arguments =
+                        listOf(
+                            navArgument("preset") {
+                                type = NavType.StringType
+                                defaultValue = BrowsePreset.EXPLORE.routeArg
+                            },
+                        ),
+                ) { entry ->
+                    val preset = BrowsePreset.fromRoute(entry.arguments?.getString("preset"))
+                    val vm: BrowseViewModel =
+                        viewModel(
+                            key = "browse-${preset.routeArg}",
+                            factory = vmFactory { BrowseViewModel(container, preset) },
+                        )
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        BrowseScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenAnime = { id -> navController.navigate("anime/$id") },
                         )
                     }
                 }
