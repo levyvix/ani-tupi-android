@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/levyvix/ani-tupi-android/compare/v0.13.1...v0.13.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* não exibe próximo sem episódio disponível nas fontes ([#66](https://github.com/levyvix/ani-tupi-android/issues/66)) ([a7f4de2](https://github.com/levyvix/ani-tupi-android/commit/a7f4de2879f714c3b579306c4e24fa16063df32f))
+
 ## [0.13.1](https://github.com/levyvix/ani-tupi-android/compare/v0.13.0...v0.13.1) (2026-12-22)
 
 
