@@ -16,6 +16,7 @@ import dev.levyvix.anitupi.domain.SettingsRules
 import dev.levyvix.anitupi.domain.TrackingPolicy
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.playback.PlaybackRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,91 +106,103 @@ class PlayerViewModel(
                 resumePositionMs = resumeMs,
                 showSequelOffer = false,
             )
-        viewModelScope.launch {
-            try {
-                var loadedCatalog: List<Episode>? = null
-                var catalogEpisode: Episode? = null
-                val sources =
-                    withContext(Dispatchers.IO) {
-                        val offline =
-                            Downloads.findCompletedEpisode(
-                                context = getApplication(),
-                                source = request.source,
-                                animeTitle = request.animeTitle,
-                                animeUrl = request.animeUrl,
-                                anilistId = request.anilistId,
-                                episodeNumber = episode.number,
-                                audio = episode.audio,
-                            )
-                        if (offline != null) {
-                            return@withContext listOf(
-                                PlayerSource(
-                                    url = offline.url,
-                                    headers = offline.headers,
-                                    mimeType = offline.mimeType,
-                                ),
-                            )
-                        }
-                        if (request.offline) {
-                            val directUrl =
-                                episode.url.takeIf {
-                                    it.isNotBlank() && episode.number in request.offlineEpisodeNumbers
-                                }
-                            if (directUrl != null) {
-                                return@withContext listOf(PlayerSource(directUrl))
+        loadJob =
+            viewModelScope.launch {
+                try {
+                    var loadedCatalog: List<Episode>? = null
+                    var catalogEpisode: Episode? = null
+                    val sources =
+                        withContext(Dispatchers.IO) {
+                            val offline =
+                                Downloads.findCompletedEpisode(
+                                    context = getApplication(),
+                                    source = request.source,
+                                    animeTitle = request.animeTitle,
+                                    animeUrl = request.animeUrl,
+                                    anilistId = request.anilistId,
+                                    episodeNumber = episode.number,
+                                    audio = episode.audio,
+                                )
+                            if (offline != null) {
+                                return@withContext listOf(
+                                    PlayerSource(
+                                        url = offline.url,
+                                        headers = offline.headers,
+                                        mimeType = offline.mimeType,
+                                    ),
+                                )
                             }
-                            val catalog =
-                                offlineCatalog ?: fetchOfflineCatalog(request, episode).also {
-                                    if (it.isNotEmpty()) offlineCatalog = it
+                            if (request.offline) {
+                                val directUrl =
+                                    episode.url.takeIf {
+                                        it.isNotBlank() && episode.number in request.offlineEpisodeNumbers
+                                    }
+                                if (directUrl != null) {
+                                    return@withContext listOf(PlayerSource(directUrl))
                                 }
-                            loadedCatalog = catalog
-                            val target =
-                                catalog.firstOrNull {
-                                    it.number == episode.number && it.season == episode.season
-                                }
-                            catalogEpisode = target
-                            if (target != null) extractPlayerSources(listOf(target)) else emptyList()
-                        } else {
-                            val key = "${episode.season}-${episode.number}"
-                            val candidates =
-                                request.episodeCandidates[key]?.takeIf { it.isNotEmpty() }
-                                    ?: listOf(episode)
-                            extractPlayerSources(candidates)
+                                val catalog =
+                                    offlineCatalog ?: fetchOfflineCatalog(request, episode).also {
+                                        if (it.isNotEmpty()) offlineCatalog = it
+                                    }
+                                loadedCatalog = catalog
+                                val target =
+                                    catalog.firstOrNull {
+                                        it.number == episode.number && it.season == episode.season
+                                    }
+                                catalogEpisode = target
+                                if (target != null) extractPlayerSources(listOf(target)) else emptyList()
+                            } else {
+                                val key = "${episode.season}-${episode.number}"
+                                val candidates =
+                                    request.episodeCandidates[key]?.takeIf { it.isNotEmpty() }
+                                        ?: listOf(episode)
+                                extractPlayerSources(candidates)
+                            }
+                        }
+                    val resolvedCatalog = loadedCatalog
+                    val resolvedEpisode = catalogEpisode
+                    if (request.offline && resolvedCatalog != null && resolvedEpisode != null) {
+                        applyOfflineCatalog(request, resolvedEpisode, resolvedCatalog)
+                    }
+                    if (sources.isEmpty()) {
+                        _state.value =
+                            _state.value.copy(
+                                loading = false,
+                                error =
+                                    if (request.offline && loadedCatalog != null && catalogEpisode == null) {
+                                        "Episódio indisponível nesta fonte"
+                                    } else {
+                                        "Nenhuma fonte reproduzível encontrada para este episódio"
+                                    },
+                            )
+                    } else {
+                        _state.value =
+                            _state.value.copy(
+                                loading = false,
+                                sources = sources,
+                                sourceIndex = 0,
+                                error = null,
+                            )
+                    }
+                    // A downloaded episode starts without touching the network, but its queue
+                    // must still add only the episodes that actually exist in the source.
+                    if (request.offline && offlineCatalog == null && loadedCatalog == null) {
+                        val catalog = withContext(Dispatchers.IO) { fetchOfflineCatalog(request, episode) }
+                        if (catalog.isNotEmpty()) {
+                            offlineCatalog = catalog
+                            applyOfflineCatalog(request, episode, catalog)
                         }
                     }
-                val resolvedCatalog = loadedCatalog
-                val resolvedEpisode = catalogEpisode
-                if (request.offline && resolvedCatalog != null && resolvedEpisode != null) {
-                    applyOfflineCatalog(request, resolvedEpisode, resolvedCatalog)
-                }
-                if (sources.isEmpty()) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     _state.value =
                         _state.value.copy(
                             loading = false,
-                            error =
-                                if (request.offline && loadedCatalog != null && catalogEpisode == null) {
-                                    "Episódio indisponível nesta fonte"
-                                } else {
-                                    "Nenhuma fonte reproduzível encontrada para este episódio"
-                                },
-                        )
-                } else {
-                    _state.value =
-                        _state.value.copy(
-                            loading = false,
-                            sources = sources,
-                            sourceIndex = 0,
-                            error = null,
+                            error = e.message ?: "Falha ao extrair o vídeo",
                         )
                 }
-            } catch (e: Exception) {
-                _state.value =
-                    _state.value.copy(
-                        loading = false,
-                        error = e.message ?: "Falha ao extrair o vídeo",
-                    )
             }
-        }
     }
 
     private suspend fun fetchOfflineCatalog(

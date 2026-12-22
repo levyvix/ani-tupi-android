@@ -124,8 +124,8 @@ object DownloadRules {
 
     /**
      * Builds the offline playback queue from the completed downloads of the same anime and
-     * audio plus online slots up to the known episode count, so the player can offer
-     * previous/next even when the next episode still needs to be extracted online.
+     * audio. Online episodes are added later by the player after resolving the real source
+     * catalog, so the queue never invents episodes that are unavailable.
      */
     fun offlinePlaybackRequest(
         rows: List<DownloadRow>,
@@ -158,39 +158,16 @@ object DownloadRules {
                         ?: sameEpisode.first()
                 }
         val downloadedByNumber = selected.associateBy { it.second.episodeNumber }
-        val maxDownloaded =
-            downloadedByNumber.keys.maxOrNull()
-                ?: meta.episodeNumber.coerceAtLeast(1)
-        val declaredTotal = meta.totalEpisodes.coerceAtLeast(0)
-        val lastNumber =
-            if (declaredTotal > 0) {
-                maxOf(declaredTotal, maxDownloaded)
-            } else {
-                maxDownloaded + 1
-            }
         val episodes =
-            (1..lastNumber).map { number ->
-                val downloaded = downloadedByNumber[number]
-                if (downloaded != null) {
-                    val (row, rowMeta) = downloaded
-                    Episode(
-                        number = rowMeta.episodeNumber,
-                        title = rowMeta.episodeTitle.ifBlank { "Episódio ${rowMeta.episodeNumber}" },
-                        url = row.uri,
-                        source = rowMeta.source,
-                        season = rowMeta.season.coerceAtLeast(1),
-                        audio = clickedAudio,
-                    )
-                } else {
-                    Episode(
-                        number = number,
-                        title = "Episódio $number",
-                        url = "",
-                        source = meta.source,
-                        season = meta.season.coerceAtLeast(1),
-                        audio = clickedAudio,
-                    )
-                }
+            selected.map { (row, rowMeta) ->
+                Episode(
+                    number = rowMeta.episodeNumber,
+                    title = rowMeta.episodeTitle.ifBlank { "Episódio ${rowMeta.episodeNumber}" },
+                    url = row.uri,
+                    source = rowMeta.source,
+                    season = rowMeta.season.coerceAtLeast(1),
+                    audio = clickedAudio,
+                )
             }
         val startIndex =
             episodes
