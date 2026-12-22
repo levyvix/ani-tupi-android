@@ -1,10 +1,10 @@
 package dev.levyvix.anitupi
 
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
-import dev.levyvix.anitupi.data.model.EpisodeFilter
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
-import dev.levyvix.anitupi.data.plugins.AnimeRepository
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.EpisodeFilter
+import dev.levyvix.anitupi.domain.EpisodeRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -101,7 +101,7 @@ class AudioEpisodeTest {
                     audio = AudioTrack.DUBLADO,
                 ),
             )
-        val episodes = AnimeRepository.normalizeEpisodes(batches, "teste")
+        val episodes = EpisodeRules.normalizeEpisodes(batches, "teste")
         assertEquals(listOf(1, 1, 2, 2), episodes.map { it.number })
         assertEquals(
             listOf(AudioTrack.LEGENDADO, AudioTrack.DUBLADO, AudioTrack.LEGENDADO, AudioTrack.DUBLADO),
@@ -114,7 +114,7 @@ class AudioEpisodeTest {
     @Test
     fun normalizeEpisodesFallsBackToSourceAudio() {
         val episodes =
-            AnimeRepository.normalizeEpisodes(
+            EpisodeRules.normalizeEpisodes(
                 listOf(
                     ScrapedEpisodes(
                         titles = listOf("Episódio 1"),

@@ -49,10 +49,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
-import dev.levyvix.anitupi.data.model.AudioTrack
+import dev.levyvix.anitupi.domain.AiringRules
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DownloadGroup
+import dev.levyvix.anitupi.domain.DownloadRow
+import dev.levyvix.anitupi.domain.DownloadRules
 import dev.levyvix.anitupi.download.Downloads
 import dev.levyvix.anitupi.ui.DownloadsViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -71,7 +74,7 @@ fun DownloadsScreen(
     viewModel: DownloadsViewModel,
     pluginNames: Map<String, String>,
     onOpenAnime: (Int) -> Unit,
-    onPlayOffline: (DownloadsViewModel.Row) -> Unit,
+    onPlayOffline: (DownloadRow) -> Unit,
     onOpenLibrary: () -> Unit,
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
@@ -111,17 +114,17 @@ fun DownloadsScreen(
     val (activeRows, failedRows, completedRows) =
         remember(rows) {
             Triple(
-                rows.filter { Downloads.isActiveState(it.state) },
+                rows.filter { DownloadRules.isActiveState(it.state) },
                 rows.filter { it.state == Downloads.STATE_FAILED },
                 rows.filter { it.state == Downloads.STATE_COMPLETED },
             )
         }
-    val activeGroups = remember(activeRows) { DownloadsViewModel.groupRows(activeRows) }
-    val failedGroups = remember(failedRows) { DownloadsViewModel.groupRows(failedRows) }
-    val completedGroups = remember(completedRows) { DownloadsViewModel.groupRows(completedRows) }
+    val activeGroups = remember(activeRows) { DownloadRules.groupRows(activeRows) }
+    val failedGroups = remember(failedRows) { DownloadRules.groupRows(failedRows) }
+    val completedGroups = remember(completedRows) { DownloadRules.groupRows(completedRows) }
     val releasing =
         remember(lists) {
-            AiringGrace.monitorEntries(lists[AlStatus.CURRENT].orEmpty())
+            AiringRules.monitorEntries(lists[AlStatus.CURRENT].orEmpty())
         }
 
     LazyColumn(
@@ -390,8 +393,8 @@ fun DownloadsScreen(
                     val media = entry.media ?: return@items
                     val binding: AiringBinding? = bindings.firstOrNull { it.anilistId == media.id }
                     val next = media.nextAiringEpisode
-                    val finished = media.status == "FINISHED"
-                    val aired = if (finished) media.episodes ?: 0 else (next?.episode ?: 1) - 1
+                    val finished = AiringRules.isFinished(media)
+                    val aired = AiringRules.airedEpisodes(media)
                     HairlineCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenAnime(media.id) },
@@ -499,7 +502,7 @@ private fun DownloadsTab(
 
 private fun episodeCountLabel(count: Int): String = if (count == 1) "1 episódio" else "$count episódios"
 
-private fun activeGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String {
+private fun activeGroupSubtitle(group: DownloadGroup): String {
     val counts = group.rows.groupingBy { it.state }.eachCount()
     val parts =
         buildList {
@@ -512,7 +515,7 @@ private fun activeGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String
     return if (parts.isEmpty()) base else "$base · ${parts.joinToString(" · ")}"
 }
 
-private fun failedGroupSubtitle(group: DownloadsViewModel.DownloadGroup): String {
+private fun failedGroupSubtitle(group: DownloadGroup): String {
     val count = group.rows.size
     return "${episodeCountLabel(count)} · ${if (count == 1) "falhou" else "falharam"}"
 }
@@ -532,11 +535,11 @@ private fun downloadStateLabel(
 
 @Composable
 private fun DownloadGroupCard(
-    group: DownloadsViewModel.DownloadGroup,
+    group: DownloadGroup,
     subtitle: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    rowContent: @Composable (DownloadsViewModel.Row) -> Unit,
+    rowContent: @Composable (DownloadRow) -> Unit,
 ) {
     val colors = LocalAniColors.current
     HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 0.dp) {
@@ -597,7 +600,7 @@ private fun DownloadGroupCard(
 
 @Composable
 private fun ActiveGroupRow(
-    row: DownloadsViewModel.Row,
+    row: DownloadRow,
     onRemove: () -> Unit,
     onRetry: (() -> Unit)? = null,
 ) {
@@ -659,7 +662,7 @@ private fun ActiveGroupRow(
 
 @Composable
 private fun CompletedGroupRow(
-    row: DownloadsViewModel.Row,
+    row: DownloadRow,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
 ) {

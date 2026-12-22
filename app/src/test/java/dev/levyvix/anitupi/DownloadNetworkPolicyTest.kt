@@ -1,6 +1,6 @@
 package dev.levyvix.anitupi
 
-import dev.levyvix.anitupi.download.DownloadNetworkPolicy
+import dev.levyvix.anitupi.domain.DownloadNetworkPolicy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -3,7 +3,7 @@ package dev.levyvix.anitupi
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlTitle
-import dev.levyvix.anitupi.data.model.LibraryFilter
+import dev.levyvix.anitupi.domain.LibraryFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

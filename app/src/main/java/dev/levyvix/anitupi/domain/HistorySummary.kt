@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.playback
+package dev.levyvix.anitupi.domain
 
 import dev.levyvix.anitupi.data.model.HistoryEntry
 

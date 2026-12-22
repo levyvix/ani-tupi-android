@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.playback
+package dev.levyvix.anitupi.domain
 
 /** Pure policy deciding whether playback may persist history and sync progress. */
 object TrackingPolicy {

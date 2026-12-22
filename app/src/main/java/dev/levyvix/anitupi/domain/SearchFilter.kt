@@ -1,4 +1,7 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
+
+import dev.levyvix.anitupi.data.model.AnimeSource
+import dev.levyvix.anitupi.data.model.SearchHit
 
 /**
  * Pure helpers for filtering grouped search results by source, without touching how

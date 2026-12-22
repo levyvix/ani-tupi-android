@@ -8,34 +8,32 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import dev.levyvix.anitupi.AppContainer
-import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.airing.AiringScheduler
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
-import dev.levyvix.anitupi.data.anilist.BrowseFilters
-import dev.levyvix.anitupi.data.anilist.BrowsePaging
-import dev.levyvix.anitupi.data.anilist.BrowsePreset
-import dev.levyvix.anitupi.data.anilist.BrowseSort
-import dev.levyvix.anitupi.data.anilist.MediaFormat
-import dev.levyvix.anitupi.data.anilist.MediaSeason
-import dev.levyvix.anitupi.data.anilist.MediaStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
-import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
-import dev.levyvix.anitupi.data.model.IntroSkip
-import dev.levyvix.anitupi.data.model.SearchHistory
 import dev.levyvix.anitupi.data.model.SearchHit
-import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.plugins.ScraperPlugin
+import dev.levyvix.anitupi.domain.BrowseFilters
+import dev.levyvix.anitupi.domain.BrowsePaging
+import dev.levyvix.anitupi.domain.BrowsePreset
+import dev.levyvix.anitupi.domain.BrowseSort
+import dev.levyvix.anitupi.domain.DownloadRow
+import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.IntroSkip
+import dev.levyvix.anitupi.domain.MediaFormat
+import dev.levyvix.anitupi.domain.MediaSeason
+import dev.levyvix.anitupi.domain.MediaStatus
+import dev.levyvix.anitupi.domain.SearchHistory
+import dev.levyvix.anitupi.domain.SettingsRules
 import dev.levyvix.anitupi.download.DownloadMeta
 import dev.levyvix.anitupi.download.Downloads
-import dev.levyvix.anitupi.playback.PlaybackProgress
-import dev.levyvix.anitupi.playback.PlaybackRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -71,85 +69,9 @@ class HomeViewModel(
     val lists: StateFlow<Map<AlStatus, List<AlListEntry>>> = container.anilistRepo.lists
     val listsLoading: StateFlow<Boolean> = container.anilistRepo.loading
 
-    data class NewEpisodeAnime(
-        val entry: AlListEntry,
-        val nextEpisode: Int,
-        val aired: Int,
-        val watched: Int,
-        val airingAt: Long?,
-        val finished: Boolean,
-    ) {
-        val behind: Int get() = (aired - watched).coerceAtLeast(0)
-    }
-
     init {
         container.updates.silentCheckIfDue()
         refresh()
-    }
-
-    companion object {
-        private const val NINETY_DAYS_SECONDS = 90L * 24 * 60 * 60
-
-        /**
-         * "Novos episódios" igual à aba do CLI, mas mostrando só os atrasados: animes
-         * da lista Assistindo com próximo episódio agendado para os próximos 90 dias
-         * que têm episódio já exibido não assistido, e animes finalizados há menos de
-         * 60 dias que ainda não foram completados. Ordena do mais atrasado para o
-         * menos atrasado; empates pelo próximo episódio a sair.
-         */
-        fun newEpisodeAnimes(
-            entries: List<AlListEntry>,
-            nowSeconds: Long = System.currentTimeMillis() / 1000,
-        ): List<NewEpisodeAnime> =
-            entries
-                .filter { it.status == AlStatus.CURRENT.raw }
-                .mapNotNull { entry ->
-                    val media = entry.media ?: return@mapNotNull null
-                    val watched = entry.progress ?: 0
-                    val next = media.nextAiringEpisode
-                    if (media.status == "RELEASING" && next != null) {
-                        val airingAt = next.airingAt ?: return@mapNotNull null
-                        if (airingAt <= nowSeconds || airingAt >= nowSeconds + NINETY_DAYS_SECONDS) {
-                            return@mapNotNull null
-                        }
-                        val nextEpisode = next.episode ?: return@mapNotNull null
-                        if (nextEpisode <= 0) return@mapNotNull null
-                        val aired = (nextEpisode - 1).coerceAtLeast(0)
-                        NewEpisodeAnime(
-                            entry = entry,
-                            nextEpisode = nextEpisode,
-                            aired = aired,
-                            watched = watched,
-                            airingAt = airingAt,
-                            finished = false,
-                        )
-                    } else if (media.status == "FINISHED") {
-                        val total = media.episodes ?: return@mapNotNull null
-                        if (watched >= total) return@mapNotNull null
-                        if (!AiringGrace.isWithinGracePeriod(media.endDate, nowSeconds)) {
-                            return@mapNotNull null
-                        }
-                        NewEpisodeAnime(
-                            entry = entry,
-                            nextEpisode = total,
-                            aired = total,
-                            watched = watched,
-                            airingAt = null,
-                            finished = true,
-                        )
-                    } else {
-                        null
-                    }
-                }.filter { it.behind > 0 }
-                .sortedWith(
-                    compareByDescending<NewEpisodeAnime> { it.behind }
-                        .thenBy { it.airingAt ?: Long.MAX_VALUE }
-                        .thenBy {
-                            it.entry.media
-                                ?.displayTitle
-                                .orEmpty()
-                        },
-                )
     }
 
     fun refresh() {
@@ -500,20 +422,6 @@ class LibraryViewModel(
     fun clearMessage() {
         _message.value = null
     }
-
-    data class PlannedSections(
-        val released: List<AlListEntry>,
-        val upcoming: List<AlListEntry>,
-    )
-
-    companion object {
-        private const val NOT_YET_RELEASED = "NOT_YET_RELEASED"
-
-        fun plannedSections(entries: List<AlListEntry>): PlannedSections {
-            val (upcoming, released) = entries.partition { it.media?.status == NOT_YET_RELEASED }
-            return PlannedSections(released = released, upcoming = upcoming)
-        }
-    }
 }
 
 @OptIn(UnstableApi::class)
@@ -527,25 +435,8 @@ class DownloadsViewModel(
     val lists = container.anilistRepo.lists
     val token = container.auth.state
 
-    data class Row(
-        val id: String,
-        val meta: DownloadMeta?,
-        val state: Int,
-        val bytesDownloaded: Long,
-        val contentLength: Long,
-        val uri: String,
-    )
-
-    data class DownloadGroup(
-        val key: String,
-        val title: String,
-        val cover: String?,
-        val anilistId: Int?,
-        val rows: List<Row>,
-    )
-
-    private val _rows = MutableStateFlow<List<Row>>(emptyList())
-    val rows: StateFlow<List<Row>> = _rows.asStateFlow()
+    private val _rows = MutableStateFlow<List<DownloadRow>>(emptyList())
+    val rows: StateFlow<List<DownloadRow>> = _rows.asStateFlow()
 
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
@@ -562,7 +453,7 @@ class DownloadsViewModel(
                 while (isActive) {
                     refreshNow()
                     // Poll quickly only while something is moving; idle screens don't need 1 Hz DB reads.
-                    val active = _rows.value.any { Downloads.isActiveState(it.state) }
+                    val active = _rows.value.any { DownloadRules.isActiveState(it.state) }
                     delay(if (active) 1_000L else 3_000L)
                 }
             }
@@ -595,7 +486,7 @@ class DownloadsViewModel(
                                             )
                                         }.getOrNull()
                                     add(
-                                        Row(
+                                        DownloadRow(
                                             id = download.request.id,
                                             meta = meta,
                                             state = download.state,
@@ -649,7 +540,7 @@ class DownloadsViewModel(
 
     fun clearCompleted() {
         viewModelScope.launch {
-            val ids = watchedCompletedIds(_rows.value, container.history.state.value)
+            val ids = DownloadRules.watchedCompletedIds(_rows.value, container.history.state.value)
             ids.forEach { Downloads.remove(getApplication(), it) }
         }
     }
@@ -708,142 +599,6 @@ class DownloadsViewModel(
     fun clearMessage() {
         _message.value = null
     }
-
-    companion object {
-        private const val UNKNOWN_GROUP_KEY = "\u0000outros"
-
-        /** Completed downloads whose episode was already watched (at least 70%) in local history. */
-        fun watchedCompletedIds(
-            rows: List<Row>,
-            history: List<HistoryEntry>,
-        ): List<String> =
-            rows
-                .filter { row ->
-                    val meta = row.meta ?: return@filter false
-                    row.state == Download.STATE_COMPLETED &&
-                        history.any { entry ->
-                            Downloads.matchesDownloadedAnime(meta, entry.animeTitle, entry.animeUrl, entry.anilistId) &&
-                                PlaybackProgress.isEpisodeWatched(entry, meta.episodeNumber)
-                        }
-                }.map { it.id }
-
-        /**
-         * Builds the offline playback queue from the completed downloads of the same anime and
-         * audio plus online slots up to the known episode count, so the player can offer
-         * previous/next even when the next episode still needs to be extracted online.
-         */
-        fun offlinePlaybackRequest(
-            rows: List<Row>,
-            clicked: Row,
-        ): PlaybackRequest? {
-            val meta = clicked.meta ?: return null
-            val clickedAudio = Downloads.effectiveAudio(meta, clicked.uri)
-            val candidates =
-                (listOf(clicked) + rows)
-                    .distinctBy { it.id }
-                    .filter { it.state == Download.STATE_COMPLETED }
-                    .mapNotNull { row -> row.meta?.let { row to it } }
-                    .filter { (row, candidateMeta) ->
-                        Downloads.matchesDownloadedAnime(
-                            candidateMeta,
-                            animeTitle = meta.animeTitle,
-                            animeUrl = meta.animeUrl,
-                            anilistId = meta.anilistId,
-                        ) &&
-                            Downloads.effectiveAudio(candidateMeta, row.uri) == clickedAudio
-                    }
-            val selected =
-                candidates
-                    .groupBy { it.second.episodeNumber }
-                    .toSortedMap()
-                    .values
-                    .map { sameEpisode ->
-                        sameEpisode.firstOrNull { it.first.id == clicked.id }
-                            ?: sameEpisode.firstOrNull { it.second.source == meta.source }
-                            ?: sameEpisode.first()
-                    }
-            val downloadedByNumber = selected.associateBy { it.second.episodeNumber }
-            val maxDownloaded =
-                downloadedByNumber.keys.maxOrNull()
-                    ?: meta.episodeNumber.coerceAtLeast(1)
-            val declaredTotal = meta.totalEpisodes.coerceAtLeast(0)
-            val lastNumber =
-                if (declaredTotal > 0) {
-                    maxOf(declaredTotal, maxDownloaded)
-                } else {
-                    maxDownloaded + 1
-                }
-            val episodes =
-                (1..lastNumber).map { number ->
-                    val downloaded = downloadedByNumber[number]
-                    if (downloaded != null) {
-                        val (row, rowMeta) = downloaded
-                        Episode(
-                            number = rowMeta.episodeNumber,
-                            title = rowMeta.episodeTitle.ifBlank { "Episódio ${rowMeta.episodeNumber}" },
-                            url = row.uri,
-                            source = rowMeta.source,
-                            season = rowMeta.season.coerceAtLeast(1),
-                            audio = clickedAudio,
-                        )
-                    } else {
-                        Episode(
-                            number = number,
-                            title = "Episódio $number",
-                            url = "",
-                            source = meta.source,
-                            season = meta.season.coerceAtLeast(1),
-                            audio = clickedAudio,
-                        )
-                    }
-                }
-            val startIndex =
-                episodes
-                    .indexOfFirst { it.number == meta.episodeNumber }
-                    .takeIf { it >= 0 }
-                    ?: 0
-            return PlaybackRequest(
-                animeTitle = meta.animeTitle,
-                animeUrl = meta.animeUrl,
-                source = meta.source,
-                episodes = episodes,
-                startIndex = startIndex,
-                anilistId = meta.anilistId,
-                cover = meta.cover,
-                totalEpisodes = meta.totalEpisodes,
-                offline = true,
-                sourceParams = meta.sourceParams,
-                offlineEpisodeNumbers = downloadedByNumber.keys,
-            )
-        }
-
-        /** Groups rows by anime title, sorts groups alphabetically and episodes by number. */
-        fun groupRows(rows: List<Row>): List<DownloadGroup> =
-            rows
-                .groupBy { row ->
-                    row.meta
-                        ?.animeTitle
-                        ?.let(TextUtils::normalizeTitleForDedup)
-                        ?.takeIf { it.isNotBlank() }
-                        ?: UNKNOWN_GROUP_KEY
-                }.map { (key, grouped) ->
-                    val sorted =
-                        grouped.sortedWith(
-                            compareBy<Row>(
-                                { it.meta?.episodeNumber ?: Int.MAX_VALUE },
-                                { it.meta?.source.orEmpty() },
-                                { it.id },
-                            ),
-                        )
-                    DownloadGroup(
-                        key = key,
-                        title = sorted.firstNotNullOfOrNull { it.meta?.animeTitle } ?: "Outros",
-                        cover = sorted.firstNotNullOfOrNull { it.meta?.cover },
-                        anilistId = sorted.firstNotNullOfOrNull { it.meta?.anilistId },
-                        rows = sorted,
-                    )
-                }.sortedWith(compareBy({ it.key == UNKNOWN_GROUP_KEY }, { it.key }))
-    }
 }
 
 class SettingsViewModel(
@@ -893,7 +648,7 @@ class SettingsViewModel(
     }
 
     fun setDefaultPlaybackSpeed(speed: Float) {
-        val coerced = speed.coerceIn(PlayerViewModel.MIN_SPEED, PlayerViewModel.MAX_SPEED)
+        val coerced = SettingsRules.clampSpeed(speed)
         container.settings.update { it.copy(defaultPlaybackSpeed = coerced) }
     }
 
@@ -903,7 +658,7 @@ class SettingsViewModel(
     }
 
     fun setPlayerOrientation(orientation: String) {
-        if (orientation !in listOf("auto", "portrait", "landscape")) return
+        if (!SettingsRules.isValidOrientation(orientation)) return
         container.settings.update { it.copy(playerOrientation = orientation) }
     }
 
@@ -923,7 +678,7 @@ class SettingsViewModel(
     }
 
     fun setMaxParallel(value: Int) {
-        val coerced = value.coerceIn(1, 8)
+        val coerced = DownloadRules.clampMaxParallel(value)
         container.settings.update { it.copy(maxParallelDownloads = coerced) }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {

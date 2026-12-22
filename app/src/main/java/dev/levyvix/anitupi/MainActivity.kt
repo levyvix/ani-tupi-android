@@ -65,8 +65,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import dev.levyvix.anitupi.data.anilist.BrowsePreset
-import dev.levyvix.anitupi.playback.PlaybackProgress
+import dev.levyvix.anitupi.domain.BrowsePreset
+import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.PlaybackProgress
 import dev.levyvix.anitupi.ui.BrowseViewModel
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.DownloadsViewModel
@@ -262,7 +263,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                             onOpenAnime = { id -> navController.navigate("anime/$id") },
                             onPlayOffline = { row ->
                                 val request =
-                                    DownloadsViewModel.offlinePlaybackRequest(vm.rows.value, row)
+                                    DownloadRules.offlinePlaybackRequest(vm.rows.value, row)
                                         ?: return@DownloadsScreen
                                 container.playback.play(request)
                                 navController.navigate("player")

@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.manga.MangaChapter
-import dev.levyvix.anitupi.data.manga.MangaFormat
+import dev.levyvix.anitupi.domain.MangaFormat
 import dev.levyvix.anitupi.ui.MangaDetailViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
 import dev.levyvix.anitupi.ui.components.EmptyState

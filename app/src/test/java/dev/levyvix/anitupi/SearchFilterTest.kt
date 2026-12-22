@@ -1,8 +1,8 @@
 package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.model.AnimeSource
-import dev.levyvix.anitupi.data.model.SearchFilter
 import dev.levyvix.anitupi.data.model.SearchHit
+import dev.levyvix.anitupi.domain.SearchFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

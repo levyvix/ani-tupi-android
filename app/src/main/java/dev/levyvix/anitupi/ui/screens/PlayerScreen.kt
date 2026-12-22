@@ -95,11 +95,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.model.RelatedAnime
+import dev.levyvix.anitupi.domain.IntroSkip
+import dev.levyvix.anitupi.domain.PlaybackProgress
+import dev.levyvix.anitupi.domain.SettingsRules
+import dev.levyvix.anitupi.domain.SleepTimer
+import dev.levyvix.anitupi.domain.TextUtils
 import dev.levyvix.anitupi.download.Downloads
-import dev.levyvix.anitupi.playback.PlaybackProgress
-import dev.levyvix.anitupi.playback.SleepTimer
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.components.HairlineCard
 import dev.levyvix.anitupi.ui.components.PrimaryButton
@@ -163,8 +165,8 @@ fun PlayerScreen(
         }
         activity?.requestedOrientation =
             when (settings.playerOrientation) {
-                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                SettingsRules.ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                SettingsRules.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         onDispose {
@@ -368,7 +370,7 @@ fun PlayerScreen(
         val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         activity.requestedOrientation =
             if (landscape) {
-                if (settings.playerOrientation == "portrait") {
+                if (settings.playerOrientation == SettingsRules.ORIENTATION_PORTRAIT) {
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 } else {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -590,7 +592,7 @@ fun PlayerScreen(
                             },
                             containerColor = Color(0xFF1E1E1E),
                         ) {
-                            PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
+                            SettingsRules.SPEED_OPTIONS.forEach { speed ->
                                 val selected = state.playbackSpeed == speed
                                 DropdownMenuItem(
                                     text = {
@@ -912,7 +914,7 @@ fun PlayerScreen(
                                 modifier = Modifier.width(38.dp),
                             )
                             Text(
-                                dev.levyvix.anitupi.data.model.TextUtils.episodeDisplayTitle(
+                                dev.levyvix.anitupi.domain.TextUtils.episodeDisplayTitle(
                                     episode.title.ifBlank { "Episódio ${episode.number}" },
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,

@@ -45,9 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import dev.levyvix.anitupi.data.model.IntroSkip
 import dev.levyvix.anitupi.data.update.UpdateState
-import dev.levyvix.anitupi.ui.PlayerViewModel
+import dev.levyvix.anitupi.domain.IntroSkip
+import dev.levyvix.anitupi.domain.SettingsRules
 import dev.levyvix.anitupi.ui.SettingsViewModel
 import dev.levyvix.anitupi.ui.components.DividerLine
 import dev.levyvix.anitupi.ui.components.HairlineCard
@@ -183,7 +183,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        PlayerViewModel.SPEED_OPTIONS.forEach { speed ->
+                        SettingsRules.SPEED_OPTIONS.forEach { speed ->
                             val active = settings.defaultPlaybackSpeed == speed
                             Box(
                                 Modifier
@@ -261,9 +261,9 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         listOf(
-                            "auto" to "Automática",
-                            "portrait" to "Retrato",
-                            "landscape" to "Paisagem",
+                            SettingsRules.ORIENTATION_AUTO to "Automática",
+                            SettingsRules.ORIENTATION_PORTRAIT to "Retrato",
+                            SettingsRules.ORIENTATION_LANDSCAPE to "Paisagem",
                         ).forEach { (value, label) ->
                             val active = settings.playerOrientation == value
                             Box(

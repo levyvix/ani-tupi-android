@@ -66,11 +66,15 @@ import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
-import dev.levyvix.anitupi.data.model.EpisodeFilter
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.RelatedAnime
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.EpisodeFilter
+import dev.levyvix.anitupi.domain.PlaybackProgress
+import dev.levyvix.anitupi.domain.TextUtils
 import dev.levyvix.anitupi.ui.DetailViewModel
 import dev.levyvix.anitupi.ui.components.EmptyState
 import dev.levyvix.anitupi.ui.components.HairlineCard
@@ -116,7 +120,7 @@ fun DetailScreen(
             if (maxWatched > 0) state.episodes.firstOrNull { it.number > maxWatched } else null
         }
     val relatedAnimes =
-        remember(state.media) { DetailViewModel.relatedAnimes(state.media) }
+        remember(state.media) { DetailRules.relatedAnimes(state.media) }
     val description =
         remember(state.media?.description) {
             state.media
@@ -361,7 +365,7 @@ fun DetailScreen(
                                 } else {
                                     null
                                 },
-                            watched = episode.number <= anilistProgress || localWatched.contains(episode.number),
+                            watched = PlaybackProgress.isEpisodeWatched(episode.number, anilistProgress, localWatched),
                             downloading = episode.number in state.downloading,
                             onPlay = {
                                 viewModel.playEpisode(episode)
@@ -500,7 +504,7 @@ private fun HeroHeader(
                 media?.seasonYear?.let { Pill(it.toString(), color = colors.text, background = Color(0xAA1E1E1E)) }
                 media?.let {
                     Pill(
-                        statusLabel(it.status.orEmpty()),
+                        AniListRules.statusLabel(it.status.orEmpty()),
                         color = colors.accent,
                         background = Color(0xCC1E1E1E),
                         border = Color(0x33FFB454),
@@ -712,7 +716,7 @@ private fun EpisodeRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                dev.levyvix.anitupi.data.model.TextUtils.episodeDisplayTitle(
+                dev.levyvix.anitupi.domain.TextUtils.episodeDisplayTitle(
                     episode.title.ifBlank { "Episódio ${episode.number}" },
                 ),
                 style = MaterialTheme.typography.titleSmall,
@@ -831,7 +835,7 @@ private fun AniListEditDialog(
                                 .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(Dimens.smallRadius))
                                 .clickable {
                                     status = option
-                                    if (option == AlStatus.COMPLETED && total > 0) progress = total
+                                    progress = AniListRules.progressForStatus(option, progress, total)
                                 }.padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
                             Text(

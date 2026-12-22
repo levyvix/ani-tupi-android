@@ -1,7 +1,6 @@
 package dev.levyvix.anitupi
 
 import androidx.media3.exoplayer.offline.Download
-import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.data.anilist.AlAiring
 import dev.levyvix.anitupi.data.anilist.AlFuzzyDate
 import dev.levyvix.anitupi.data.anilist.AlListEntry
@@ -16,19 +15,20 @@ import dev.levyvix.anitupi.data.model.AnimeMetadata
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
-import dev.levyvix.anitupi.data.model.SearchRanking
-import dev.levyvix.anitupi.data.model.TextUtils
-import dev.levyvix.anitupi.data.plugins.AnimeRepository
 import dev.levyvix.anitupi.data.plugins.AnimesOnlineIOPlugin
 import dev.levyvix.anitupi.data.plugins.PluginKit
-import dev.levyvix.anitupi.data.repo.AniListRepository
-import dev.levyvix.anitupi.data.update.UpdateManager
+import dev.levyvix.anitupi.domain.AiringRules
+import dev.levyvix.anitupi.domain.AniListRules
+import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.DownloadRow
+import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.EpisodeRules
+import dev.levyvix.anitupi.domain.LibraryRules
+import dev.levyvix.anitupi.domain.PlaybackProgress
+import dev.levyvix.anitupi.domain.SearchRanking
+import dev.levyvix.anitupi.domain.TextUtils
+import dev.levyvix.anitupi.domain.UpdateRules
 import dev.levyvix.anitupi.download.DownloadMeta
-import dev.levyvix.anitupi.playback.PlaybackProgress
-import dev.levyvix.anitupi.ui.DetailViewModel
-import dev.levyvix.anitupi.ui.DownloadsViewModel
-import dev.levyvix.anitupi.ui.HomeViewModel
-import dev.levyvix.anitupi.ui.LibraryViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,13 +38,13 @@ import org.junit.Test
 class CoreLogicTest {
     @Test
     fun comparesUpdateVersions() {
-        assertTrue(UpdateManager.isNewer("v0.1.0-build.12", "0.1.0"))
-        assertTrue(UpdateManager.isNewer("v0.1.0-build.12", "0.1.0-build.11"))
-        assertFalse(UpdateManager.isNewer("v0.1.0-build.11", "0.1.0-build.11"))
-        assertFalse(UpdateManager.isNewer("v0.1.0-build.10", "0.1.0-build.11"))
-        assertTrue(UpdateManager.isNewer("v0.2.0-build.1", "0.1.9-build.99"))
-        assertFalse(UpdateManager.isNewer("v0.1.9-build.99", "0.2.0"))
-        assertFalse(UpdateManager.isNewer("v0.1.0", "0.1.0"))
+        assertTrue(UpdateRules.isNewer("v0.1.0-build.12", "0.1.0"))
+        assertTrue(UpdateRules.isNewer("v0.1.0-build.12", "0.1.0-build.11"))
+        assertFalse(UpdateRules.isNewer("v0.1.0-build.11", "0.1.0-build.11"))
+        assertFalse(UpdateRules.isNewer("v0.1.0-build.10", "0.1.0-build.11"))
+        assertTrue(UpdateRules.isNewer("v0.2.0-build.1", "0.1.9-build.99"))
+        assertFalse(UpdateRules.isNewer("v0.1.9-build.99", "0.2.0"))
+        assertFalse(UpdateRules.isNewer("v0.1.0", "0.1.0"))
     }
 
     @Test
@@ -118,11 +118,11 @@ class CoreLogicTest {
         assertTrue(media.searchTitles.contains("The Apothecary Diaries Season 3"))
         assertEquals("Kusuriya no Hitorigoto", AlMedia(id = 1, title = AlTitle(romaji = "Kusuriya no Hitorigoto")).displayTitle)
 
-        val context = DetailViewModel.buildSourceContext(media, media.displayTitle)
+        val context = DetailRules.buildSourceContext(media, media.displayTitle)
         assertEquals(3, context.desiredSeason)
         assertEquals(
             2,
-            DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context),
+            DetailRules.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context),
         )
     }
 
@@ -141,7 +141,7 @@ class CoreLogicTest {
                     source = "test",
                 ),
             )
-        val episodes = AnimeRepository.normalizeEpisodes(batches, "test")
+        val episodes = EpisodeRules.normalizeEpisodes(batches, "test")
         assertEquals(listOf(1, 2, 3, 4), episodes.map { it.number })
         assertEquals("https://a/1", episodes.first { it.number == 1 }.url)
         assertTrue(episodes.all { it.source == "test" && it.season == 1 })
@@ -150,7 +150,7 @@ class CoreLogicTest {
     @Test
     fun rejectsUnalignedAndNonHttpEpisodes() {
         val episodes =
-            AnimeRepository.normalizeEpisodes(
+            EpisodeRules.normalizeEpisodes(
                 listOf(
                     ScrapedEpisodes(
                         titles = listOf("Ep 1", "Ep 2"),
@@ -248,14 +248,14 @@ class CoreLogicTest {
                 // Planejado: fora.
                 entry(8, "PLANNING", 0, "RELEASING", nextEp = 5, airingAt = now + 3600),
             )
-        val result = HomeViewModel.newEpisodeAnimes(entries, now)
+        val result = AiringRules.newEpisodeAnimes(entries, now)
         // Em dia (id 1) fica de fora; só atrasados aparecem.
         assertEquals(listOf(2, 5), result.map { it.entry.media?.id })
         assertEquals(listOf(2, 1), result.map { it.behind })
         assertEquals(listOf(false, true), result.map { it.finished })
         assertEquals(10, result[0].aired)
         assertEquals(8, result[0].watched)
-        assertEquals(emptyList<HomeViewModel.NewEpisodeAnime>(), HomeViewModel.newEpisodeAnimes(emptyList(), now))
+        assertEquals(emptyList<AiringRules.NewEpisodeAnime>(), AiringRules.newEpisodeAnimes(emptyList(), now))
     }
 
     @Test
@@ -297,13 +297,13 @@ class CoreLogicTest {
 
         assertEquals(
             listOf(1, 3),
-            AiringGrace.monitorEntries(entries, now).map { it.media?.id },
+            AiringRules.monitorEntries(entries, now).map { it.media?.id },
         )
-        assertTrue(AiringGrace.isMonitorEligible(entries.first().media, now))
-        assertFalse(AiringGrace.isMonitorEligible(entries[1].media, now))
-        assertTrue(AiringGrace.isWithinGracePeriod(AlFuzzyDate(2026, 10, 24), now))
-        assertFalse(AiringGrace.isWithinGracePeriod(AlFuzzyDate(2026, 10, 23), now))
-        assertFalse(AiringGrace.isWithinGracePeriod(null, now))
+        assertTrue(AiringRules.isMonitorEligible(entries.first().media, now))
+        assertFalse(AiringRules.isMonitorEligible(entries[1].media, now))
+        assertTrue(AiringRules.isWithinGracePeriod(AlFuzzyDate(2026, 10, 24), now))
+        assertFalse(AiringRules.isWithinGracePeriod(AlFuzzyDate(2026, 10, 23), now))
+        assertFalse(AiringRules.isWithinGracePeriod(null, now))
     }
 
     @Test
@@ -338,16 +338,16 @@ class CoreLogicTest {
         }
         val bySource = mapOf("sushi" to eps("sushi", 8), "fire" to eps("fire", 11), "tube" to eps("tube", 11))
         // Selected source (sushi) has priority where it has the episode...
-        val withSushiFirst = DetailViewModel.mergeEpisodes(listOf("sushi", "fire", "tube"), bySource)
+        val withSushiFirst = DetailRules.mergeEpisodes(listOf("sushi", "fire", "tube"), bySource)
         assertEquals((1..11).toList(), withSushiFirst.map { it.number })
         assertEquals("sushi", withSushiFirst.first { it.number == 5 }.source)
         assertEquals("fire", withSushiFirst.first { it.number == 10 }.source)
         // ...and switching the preferred source changes URLs without losing episodes.
-        val withFireFirst = DetailViewModel.mergeEpisodes(listOf("fire", "sushi", "tube"), bySource)
+        val withFireFirst = DetailRules.mergeEpisodes(listOf("fire", "sushi", "tube"), bySource)
         assertEquals((1..11).toList(), withFireFirst.map { it.number })
         assertTrue(withFireFirst.all { it.source == "fire" })
         // Unknown/missing sources are ignored.
-        assertEquals(8, DetailViewModel.mergeEpisodes(listOf("sushi", "missing"), bySource).size)
+        assertEquals(8, DetailRules.mergeEpisodes(listOf("sushi", "missing"), bySource).size)
     }
 
     @Test
@@ -372,22 +372,22 @@ class CoreLogicTest {
                             ),
                     ),
             )
-        val context = DetailViewModel.buildSourceContext(sequel, sequel.displayTitle)
+        val context = DetailRules.buildSourceContext(sequel, sequel.displayTitle)
         assertEquals(2, context.desiredSeason)
         // Exact sequel title from separate-page sources (including audio suffix).
-        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
-        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki Nikko Kegon no Taki-hen - Dublado", emptyMap(), context))
+        assertEquals(2, DetailRules.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
+        assertEquals(2, DetailRules.sourceMatchTier("Tougen Anki Nikko Kegon no Taki-hen - Dublado", emptyMap(), context))
         // Season-tagged entries of the same franchise.
         assertEquals(
             1,
-            DetailViewModel.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context),
+            DetailRules.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context),
         )
-        assertEquals(1, DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
+        assertEquals(1, DetailRules.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
         // First season and unrelated site content must be rejected.
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki", emptyMap(), context))
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki Temporada 1 Dublado", mapOf("season" to "1"), context))
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "1"), context))
-        assertNull(DetailViewModel.sourceMatchTier("One Piece Dublado", emptyMap(), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki", emptyMap(), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki Temporada 1 Dublado", mapOf("season" to "1"), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki 2", mapOf("season" to "1"), context))
+        assertNull(DetailRules.sourceMatchTier("One Piece Dublado", emptyMap(), context))
     }
 
     @Test
@@ -445,7 +445,7 @@ class CoreLogicTest {
                             ),
                     ),
             )
-        val related = DetailViewModel.relatedAnimes(media)
+        val related = DetailRules.relatedAnimes(media)
         assertEquals(1, related.size)
         val seasonTwo = related.single()
         assertEquals(159042, seasonTwo.id)
@@ -485,7 +485,7 @@ class CoreLogicTest {
                             ),
                     ),
             )
-        val seasons = DetailViewModel.relatedAnimes(seasonTwoPage)
+        val seasons = DetailRules.relatedAnimes(seasonTwoPage)
         assertEquals(listOf("SEQUEL", "PREQUEL"), seasons.map { it.relationType })
         assertEquals("Sequência", seasons[0].relationLabel)
         assertEquals("Temporada anterior", seasons[1].relationLabel)
@@ -498,38 +498,38 @@ class CoreLogicTest {
     @Test
     fun matchesFirstSeasonAndRejectsOtherSeasonsAndUnrelated() {
         val seasonOne = AlMedia(id = 177474, title = AlTitle(romaji = "Tougen Anki"))
-        val context = DetailViewModel.buildSourceContext(seasonOne, seasonOne.displayTitle)
+        val context = DetailRules.buildSourceContext(seasonOne, seasonOne.displayTitle)
         assertEquals(1, context.desiredSeason)
-        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki", emptyMap(), context))
-        assertEquals(2, DetailViewModel.sourceMatchTier("Tougen Anki Dublado", emptyMap(), context))
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context))
-        assertNull(DetailViewModel.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
-        assertNull(DetailViewModel.sourceMatchTier("One Piece Dublado", emptyMap(), context))
+        assertEquals(2, DetailRules.sourceMatchTier("Tougen Anki", emptyMap(), context))
+        assertEquals(2, DetailRules.sourceMatchTier("Tougen Anki Dublado", emptyMap(), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki 2", mapOf("season" to "2"), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki Temporada 2 Legendado", mapOf("season" to "2"), context))
+        assertNull(DetailRules.sourceMatchTier("Tougen Anki: Nikko Kegon no Taki-hen", emptyMap(), context))
+        assertNull(DetailRules.sourceMatchTier("One Piece Dublado", emptyMap(), context))
     }
 
     @Test
     fun matchesSeasonTaggedSourcesForExplicitSeasonAnime() {
         val media = AlMedia(id = 1, title = AlTitle(romaji = "Kusuriya no Hitorigoto 3rd Season"))
-        val context = DetailViewModel.buildSourceContext(media, media.displayTitle)
+        val context = DetailRules.buildSourceContext(media, media.displayTitle)
         assertEquals(3, context.desiredSeason)
-        assertEquals(2, DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context))
+        assertEquals(2, DetailRules.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season", emptyMap(), context))
         assertEquals(
             2,
-            DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season - Dublado", emptyMap(), context),
+            DetailRules.sourceMatchTier("Kusuriya no Hitorigoto 3rd Season - Dublado", emptyMap(), context),
         )
-        assertEquals(1, DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "3"), context))
+        assertEquals(1, DetailRules.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "3"), context))
         assertEquals(
             1,
-            DetailViewModel.sourceMatchTier(
+            DetailRules.sourceMatchTier(
                 "Kusuriya no Hitorigoto Temporada 3 Legendado",
                 mapOf("season" to "3"),
                 context,
             ),
         )
-        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", emptyMap(), context))
-        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "1"), context))
-        assertNull(DetailViewModel.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "2"), context))
+        assertNull(DetailRules.sourceMatchTier("Kusuriya no Hitorigoto", emptyMap(), context))
+        assertNull(DetailRules.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "1"), context))
+        assertNull(DetailRules.sourceMatchTier("Kusuriya no Hitorigoto", mapOf("season" to "2"), context))
     }
 
     @Test
@@ -564,7 +564,7 @@ class CoreLogicTest {
     @Test
     fun labelsEpisodesWithAnimeSeasonWhenBatchHasNoSeason() {
         val episodes =
-            AnimeRepository.normalizeEpisodes(
+            EpisodeRules.normalizeEpisodes(
                 listOf(
                     ScrapedEpisodes(
                         titles = listOf("Episódio 1", "Episódio 2"),
@@ -582,13 +582,13 @@ class CoreLogicTest {
     @Test
     fun parsesRangeInputs() {
         val available = (1..12).toList()
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), DetailViewModel.parseRange("1-", available))
-        assertEquals(listOf(1, 2, 3), DetailViewModel.parseRange("-3", available))
-        assertEquals(listOf(2, 5, 10, 11, 12), DetailViewModel.parseRange("2, 5, 10-", available))
-        assertEquals(listOf(1, 2, 3), DetailViewModel.parseRange("1-3, 3, 99", available))
-        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("abc", available))
-        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("5-2", available))
-        assertEquals(emptyList<Int>(), DetailViewModel.parseRange("", available))
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), DetailRules.parseRange("1-", available))
+        assertEquals(listOf(1, 2, 3), DetailRules.parseRange("-3", available))
+        assertEquals(listOf(2, 5, 10, 11, 12), DetailRules.parseRange("2, 5, 10-", available))
+        assertEquals(listOf(1, 2, 3), DetailRules.parseRange("1-3, 3, 99", available))
+        assertEquals(emptyList<Int>(), DetailRules.parseRange("abc", available))
+        assertEquals(emptyList<Int>(), DetailRules.parseRange("5-2", available))
+        assertEquals(emptyList<Int>(), DetailRules.parseRange("", available))
     }
 
     @Test
@@ -602,10 +602,10 @@ class CoreLogicTest {
 
     @Test
     fun parsesAniListTokenInputs() {
-        assertEquals("abc123", AniListRepository.parseToken("abc123"))
-        assertEquals("abc123", AniListRepository.parseToken("https://anilist.co/api/v2/oauth/pin#access_token=abc123&token_type=Bearer"))
-        assertEquals("abc123", AniListRepository.parseToken("access_token=abc123&expires_in=3600"))
-        assertEquals("abc123", AniListRepository.parseToken("  abc123  "))
+        assertEquals("abc123", AniListRules.parseToken("abc123"))
+        assertEquals("abc123", AniListRules.parseToken("https://anilist.co/api/v2/oauth/pin#access_token=abc123&token_type=Bearer"))
+        assertEquals("abc123", AniListRules.parseToken("access_token=abc123&expires_in=3600"))
+        assertEquals("abc123", AniListRules.parseToken("  abc123  "))
     }
 
     @Test
@@ -628,7 +628,7 @@ class CoreLogicTest {
             media = AlMedia(id = id, status = mediaStatus),
         )
         val sections =
-            LibraryViewModel.plannedSections(
+            LibraryRules.plannedSections(
                 listOf(
                     entry(1, "FINISHED"),
                     entry(2, "RELEASING"),
@@ -652,15 +652,13 @@ class CoreLogicTest {
             )
         assertEquals(
             12,
-            dev.levyvix.anitupi.airing.AiringWorker
-                .airedEpisodes(releasing),
+            AiringRules.airedEpisodes(releasing),
         )
 
         val finished = AlMedia(id = 2, status = "FINISHED", episodes = 24)
         assertEquals(
             24,
-            dev.levyvix.anitupi.airing.AiringWorker
-                .airedEpisodes(finished),
+            AiringRules.airedEpisodes(finished),
         )
 
         val finishedWithStaleNext =
@@ -672,8 +670,7 @@ class CoreLogicTest {
             )
         assertEquals(
             12,
-            dev.levyvix.anitupi.airing.AiringWorker
-                .airedEpisodes(finishedWithStaleNext),
+            AiringRules.airedEpisodes(finishedWithStaleNext),
         )
 
         val notStarted =
@@ -684,15 +681,13 @@ class CoreLogicTest {
             )
         assertEquals(
             0,
-            dev.levyvix.anitupi.airing.AiringWorker
-                .airedEpisodes(notStarted),
+            AiringRules.airedEpisodes(notStarted),
         )
 
         val unknown = AlMedia(id = 4, status = "RELEASING")
         assertEquals(
             0,
-            dev.levyvix.anitupi.airing.AiringWorker
-                .airedEpisodes(unknown),
+            AiringRules.airedEpisodes(unknown),
         )
     }
 
@@ -796,7 +791,7 @@ class CoreLogicTest {
             title: String,
             episode: Int,
             state: Int = Download.STATE_COMPLETED,
-        ) = DownloadsViewModel.Row(
+        ) = DownloadRow(
             id = id,
             meta = meta(title, episode),
             state = state,
@@ -822,7 +817,7 @@ class CoreLogicTest {
                 row("ep2", "Anime A", 2),
                 row("ep3", "Anime A", 3),
                 row("other", "Anime B", 1),
-                DownloadsViewModel.Row(
+                DownloadRow(
                     id = "unknown",
                     meta = null,
                     state = Download.STATE_COMPLETED,
@@ -832,7 +827,7 @@ class CoreLogicTest {
                 ),
                 row("failed", "Anime A", 1, Download.STATE_FAILED),
             )
-        assertEquals(listOf("ep1", "ep2"), DownloadsViewModel.watchedCompletedIds(rows, history))
+        assertEquals(listOf("ep1", "ep2"), DownloadRules.watchedCompletedIds(rows, history))
     }
 
     @Test
@@ -841,7 +836,7 @@ class CoreLogicTest {
             id: String,
             title: String?,
             episode: Int,
-        ) = DownloadsViewModel.Row(
+        ) = DownloadRow(
             id = id,
             meta =
                 title?.let {
@@ -853,7 +848,7 @@ class CoreLogicTest {
             uri = "https://example.com/$id",
         )
         val groups =
-            DownloadsViewModel.groupRows(
+            DownloadRules.groupRows(
                 listOf(
                     row("b10", "Beta", 10),
                     row("a3", "Álfa", 3),

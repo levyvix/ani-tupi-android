@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.manga
 
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.MangaFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException

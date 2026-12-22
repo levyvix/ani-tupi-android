@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import dev.levyvix.anitupi.BuildConfig
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.data.repo.SettingsRepository
+import dev.levyvix.anitupi.domain.UpdateRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -132,7 +133,7 @@ class UpdateManager(
                 _state.value = UpdateState.Failed("A última release não tem um APK anexado")
                 return
             }
-            if (isNewer(release.tagName, currentVersion)) {
+            if (UpdateRules.isNewer(release.tagName, currentVersion)) {
                 _state.value =
                     UpdateState.Available(
                         UpdateInfo(
@@ -337,47 +338,5 @@ class UpdateManager(
         private const val REPO_API = "https://api.github.com/repos/$REPO"
         private const val LATEST_RELEASE_URL = "$REPO_API/releases/latest"
         private const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
-
-        private fun compareSemver(
-            a: String,
-            b: String,
-        ): Int {
-            val left = a.split('.').map { it.toIntOrNull() ?: 0 }
-            val right = b.split('.').map { it.toIntOrNull() ?: 0 }
-            for (i in 0 until maxOf(left.size, right.size)) {
-                val diff = (left.getOrNull(i) ?: 0) - (right.getOrNull(i) ?: 0)
-                if (diff != 0) return diff
-            }
-            return 0
-        }
-
-        /** True when [remoteTag] (e.g. `v0.1.0-build.12`) is newer than [localVersion]. */
-        fun isNewer(
-            remoteTag: String,
-            localVersion: String,
-        ): Boolean {
-            val remote = remoteTag.removePrefix("v").trim()
-            val local = localVersion.removePrefix("v").trim()
-            if (remote == local) return false
-            val buildRegex = Regex("-build\\.(\\d+)$")
-            val remoteBuild =
-                buildRegex
-                    .find(remote)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.toIntOrNull()
-            val localBuild =
-                buildRegex
-                    .find(local)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.toIntOrNull()
-            val remoteBase = remote.substringBefore("-")
-            val localBase = local.substringBefore("-")
-            val semverDiff = compareSemver(remoteBase, localBase)
-            if (semverDiff != 0) return semverDiff > 0
-            // Same base version: a local dev build without build number counts as 0.
-            return (remoteBuild ?: 0) > (localBuild ?: 0)
-        }
     }
 }

@@ -1,6 +1,6 @@
 package dev.levyvix.anitupi
 
-import dev.levyvix.anitupi.playback.SleepTimer
+import dev.levyvix.anitupi.domain.SleepTimer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

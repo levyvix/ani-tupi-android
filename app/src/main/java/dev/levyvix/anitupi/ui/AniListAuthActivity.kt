@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.levyvix.anitupi.data.repo.AniListRepository
+import dev.levyvix.anitupi.domain.AniListRules
 import dev.levyvix.anitupi.ui.theme.AniTupiTheme
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 
@@ -100,7 +101,7 @@ class AniListAuthActivity : ComponentActivity() {
                                     object : WebViewClient() {
                                         private fun handle(url: String?): Boolean {
                                             if (url != null && "access_token=" in url) {
-                                                val token = AniListRepository.parseToken(url)
+                                                val token = AniListRules.parseToken(url)
                                                 if (token.isNotBlank()) {
                                                     val data = Intent().putExtra(EXTRA_TOKEN, token)
                                                     setResult(RESULT_OK, data)

@@ -1,6 +1,6 @@
 package dev.levyvix.anitupi
 
-import dev.levyvix.anitupi.data.model.SearchHistory
+import dev.levyvix.anitupi.domain.SearchHistory
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

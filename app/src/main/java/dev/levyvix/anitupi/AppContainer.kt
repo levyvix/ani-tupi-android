@@ -3,6 +3,7 @@ package dev.levyvix.anitupi
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import dev.levyvix.anitupi.airing.AiringScheduler
 import dev.levyvix.anitupi.data.anilist.AniListClient
 import dev.levyvix.anitupi.data.manga.MangaClient
 import dev.levyvix.anitupi.data.net.Http
@@ -65,6 +66,9 @@ class AppContainer(
             wifiOnly = settings.state.value.downloadWifiOnly,
             maxParallel = settings.state.value.maxParallelDownloads,
         )
+        if (settings.state.value.airingAutoDownload) {
+            AiringScheduler.schedule(appContext, settings.state.value.airingPollMinutes)
+        }
         Downloads.onCompleted = { request ->
             runCatching {
                 val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))

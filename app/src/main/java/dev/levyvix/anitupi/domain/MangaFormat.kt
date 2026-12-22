@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.manga
+package dev.levyvix.anitupi.domain
 
 /** Pure formatting and URL helpers shared by the MangaDex client and the UI. */
 object MangaFormat {

@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.playback
+package dev.levyvix.anitupi.domain
 
 import java.util.Locale
 

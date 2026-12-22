@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.data.model
+package dev.levyvix.anitupi.domain
 
 /** Opções de quanto o botão "Pular intro" avança no episódio. */
 object IntroSkip {

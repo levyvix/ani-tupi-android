@@ -1,10 +1,10 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.PlayerSource
 import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.AudioTrack
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

@@ -40,6 +40,7 @@ Limitações conhecidas do port:
 app/src/main/java/dev/levyvix/anitupi/
   MainActivity.kt          # navegação, tema, barra inferior
   AppContainer.kt          # injeção manual de dependências
+  domain/                  # regras de negócio puras compartilhadas por todas as telas/fluxos
   airing/AiringWorker.kt   # monitor de lançamentos + scheduler
   download/                # Media3 DownloadManager, DownloadService, downloader com headers
   data/anilist/            # cliente GraphQL e modelos do AniList

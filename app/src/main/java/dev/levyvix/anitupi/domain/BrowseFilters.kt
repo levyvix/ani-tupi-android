@@ -1,5 +1,6 @@
-package dev.levyvix.anitupi.data.anilist
+package dev.levyvix.anitupi.domain
 
+import dev.levyvix.anitupi.data.anilist.AlMedia
 import java.time.LocalDate
 
 enum class BrowseSort(

@@ -1,15 +1,14 @@
 package dev.levyvix.anitupi.data.plugins
 
 import dev.levyvix.anitupi.data.model.AnimeMetadata
-import dev.levyvix.anitupi.data.model.AnimeSource
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.Episode
 import dev.levyvix.anitupi.data.model.PlayerSource
-import dev.levyvix.anitupi.data.model.ScrapedEpisodes
 import dev.levyvix.anitupi.data.model.SearchHit
-import dev.levyvix.anitupi.data.model.SearchRanking
-import dev.levyvix.anitupi.data.model.TextUtils
 import dev.levyvix.anitupi.data.repo.SettingsRepository
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.EpisodeRules
+import dev.levyvix.anitupi.domain.SearchRules
+import dev.levyvix.anitupi.domain.TextUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -100,7 +99,7 @@ class AnimeRepository(
                     val (name, result) = channel.receive()
                     perPlugin[name] = result
                     latest =
-                        mergeHits(
+                        SearchRules.mergeHits(
                             trimmed,
                             plugins.mapNotNull { p -> perPlugin[p.name]?.let { p.name to it } },
                         )
@@ -116,41 +115,6 @@ class AnimeRepository(
 
     suspend fun search(query: String): List<SearchHit> = searchIncremental(query) {}
 
-    private fun mergeHits(
-        query: String,
-        perPlugin: List<Pair<String, List<AnimeMetadata>>>,
-    ): List<SearchHit> {
-        // Iterate in plugin priority order so sources of the first plugin come first.
-        val merged = LinkedHashMap<String, MutableList<AnimeMetadata>>()
-        val titles = HashMap<String, String>()
-        for ((_, metas) in perPlugin) {
-            for (meta in metas) {
-                if (meta.title.isBlank() || !meta.url.startsWith("http")) continue
-                val key = TextUtils.normalizeTitleForDedup(meta.title)
-                if (key.isEmpty()) continue
-                val enriched = meta.copy(audio = resolveAudio(meta))
-                merged.getOrPut(key) { mutableListOf() }.add(enriched)
-                if (key !in titles) titles[key] = meta.title
-            }
-        }
-        return merged
-            .map { (key, entries) ->
-                val dedup = entries.distinctBy { Triple(it.source, it.url, it.audio) }
-                SearchHit(
-                    title = titles[key] ?: entries.first().title,
-                    normalizedTitle = key,
-                    sources = dedup.map { AnimeSource(it.url, it.source, it.params, it.audio) },
-                )
-            }.sortedByDescending { SearchRanking.rank(query, it.title) }
-    }
-
-    private fun resolveAudio(meta: AnimeMetadata): String =
-        AudioTrack.normalize(meta.audio)
-            ?: AudioTrack.normalize(meta.params["audio"])
-            ?: AudioTrack.detect(meta.title)
-            ?: AudioTrack.detect(meta.url)
-            ?: AudioTrack.LEGENDADO
-
     suspend fun episodes(
         meta: AnimeMetadata,
         fallbackSeason: Int? = null,
@@ -159,7 +123,7 @@ class AnimeRepository(
             val plugin =
                 registry.byName(meta.source)
                     ?: return@coroutineScope emptyList()
-            val audio = resolveAudio(meta)
+            val audio = AudioTrack.resolve(meta.audio, meta.params, meta.title, meta.url)
             val pluginParams =
                 if (meta.params["audio"].isNullOrBlank()) {
                     meta.params + ("audio" to audio)
@@ -174,7 +138,7 @@ class AnimeRepository(
                         emptyList()
                     }
                 } ?: emptyList()
-            normalizeEpisodes(
+            EpisodeRules.normalizeEpisodes(
                 batches,
                 meta.source,
                 fallbackSeason ?: TextUtils.seasonNumber(meta.title),
@@ -227,45 +191,5 @@ class AnimeRepository(
 
     companion object {
         private const val SEARCH_BUDGET_MS = 25_000L
-
-        fun normalizeEpisodes(
-            batches: List<ScrapedEpisodes>,
-            source: String,
-            fallbackSeason: Int = 1,
-            fallbackAudio: String? = null,
-        ): List<Episode> {
-            val result = LinkedHashMap<Triple<Int, Int, String?>, Episode>()
-            for (batch in batches) {
-                if (batch.source.isBlank()) continue
-                val audio = AudioTrack.normalize(batch.audio) ?: AudioTrack.normalize(fallbackAudio)
-                val size = minOf(batch.titles.size, batch.urls.size)
-                for (i in 0 until size) {
-                    val title = batch.titles[i]
-                    val url = batch.urls[i]
-                    if (!url.startsWith("http")) continue
-                    val number = TextUtils.episodeNumber(title) ?: continue
-                    val titleSeason = TextUtils.seasonNumber(title)
-                    val season =
-                        when {
-                            batch.season > 1 -> batch.season
-                            titleSeason > 1 -> titleSeason
-                            else -> fallbackSeason.coerceAtLeast(1)
-                        }
-                    val key = Triple(season, number, audio)
-                    if (key !in result) {
-                        result[key] =
-                            Episode(
-                                number = number,
-                                title = title.trim(),
-                                url = url,
-                                source = source.ifBlank { batch.source },
-                                season = season,
-                                audio = audio,
-                            )
-                    }
-                }
-            }
-            return result.values.sortedWith(compareBy({ it.season }, { it.number }))
-        }
     }
 }

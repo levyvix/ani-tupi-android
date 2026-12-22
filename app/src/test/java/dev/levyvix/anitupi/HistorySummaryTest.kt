@@ -1,7 +1,7 @@
 package dev.levyvix.anitupi
 
 import dev.levyvix.anitupi.data.model.HistoryEntry
-import dev.levyvix.anitupi.playback.HistorySummary
+import dev.levyvix.anitupi.domain.HistorySummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

@@ -1,4 +1,4 @@
-package dev.levyvix.anitupi.playback
+package dev.levyvix.anitupi.domain
 
 import dev.levyvix.anitupi.data.model.HistoryEntry
 
@@ -47,6 +47,13 @@ object PlaybackProgress {
 
     fun isCompleted(entry: HistoryEntry): Boolean =
         entry.totalEpisodes > 0 && (entry.watchedEpisodes.maxOrNull() ?: 0) >= entry.totalEpisodes
+
+    /** True when AniList progress or the local history already marked the episode watched. */
+    fun isEpisodeWatched(
+        episodeNumber: Int,
+        anilistProgress: Int,
+        localWatched: Collection<Int>,
+    ): Boolean = episodeNumber <= anilistProgress || episodeNumber in localWatched
 
     /** True when the episode was marked watched or its saved position reached the watched threshold. */
     fun isEpisodeWatched(

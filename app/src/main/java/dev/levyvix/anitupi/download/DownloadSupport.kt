@@ -15,9 +15,10 @@ import androidx.media3.exoplayer.offline.Downloader
 import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.exoplayer.offline.ProgressiveDownloader
 import dev.levyvix.anitupi.AppContainer
-import dev.levyvix.anitupi.data.model.AudioTrack
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.net.Http
+import dev.levyvix.anitupi.domain.AudioTrack
+import dev.levyvix.anitupi.domain.DownloadRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -90,17 +91,6 @@ class HeaderDownloaderFactory(
 
 @OptIn(UnstableApi::class)
 object DownloadActions {
-    fun downloadId(
-        animeTitle: String,
-        episodeNumber: Int,
-        source: String,
-        audio: String? = null,
-    ): String {
-        val base = "ep-$source-${animeTitle.hashCode()}-$episodeNumber"
-        val suffix = AudioTrack.normalize(audio)?.let { "-$it" } ?: ""
-        return base + suffix
-    }
-
     /** Resolves the episode's player source and enqueues it in Media3's download service. */
     suspend fun enqueueEpisode(
         context: Context,
@@ -150,7 +140,7 @@ object DownloadActions {
                         season = season.coerceAtLeast(1),
                         sourceParams = sourceParams,
                     )
-                val id = downloadId(animeTitle, episodeNumber, source, audio)
+                val id = DownloadRules.downloadId(animeTitle, episodeNumber, source, audio)
                 val builder =
                     DownloadRequest
                         .Builder(id, chosenUrl.toUri())
