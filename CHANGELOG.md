@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/levyvix/ani-tupi-android/compare/v0.12.3...v0.13.0) (2026-12-22)
+
+
+### Features
+
+* adiciona exploração de catálogo com filtros e ver tudo na home ([#59](https://github.com/levyvix/ani-tupi-android/issues/59)) ([c09d3a8](https://github.com/levyvix/ani-tupi-android/commit/c09d3a8db9aa6dc184c56db9f1bc9d92eac3bb3a))
+
+
+### Bug Fixes
+
+* permite extrair próximo episódio pelos downloads ([#61](https://github.com/levyvix/ani-tupi-android/issues/61)) ([7934b9a](https://github.com/levyvix/ani-tupi-android/commit/7934b9a08da67372a8af61987a99c40807845572))
+
 ## [0.12.3](https://github.com/levyvix/ani-tupi-android/compare/v0.12.2...v0.12.3) (2026-12-22)
 
 
