@@ -26,8 +26,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Background airing monitor, ported from ani-tupi's airing download scheduler:
- * for each AniList "Assistindo" anime that is still releasing, finds aired
- * episodes above the watched/downloaded progress and queues them.
+ * for each AniList "Assistindo" anime that is still releasing or finished within
+ * the grace period, finds aired episodes above the watched/downloaded progress
+ * and queues them.
  */
 class AiringWorker(
     appContext: Context,
@@ -44,9 +45,9 @@ class AiringWorker(
                     ?: return@withContext Result.success()
             try {
                 val entries =
-                    container.anilist
-                        .userLists(token, userId)
-                        .filter { it.status == "CURRENT" && it.media?.status == "RELEASING" }
+                    AiringGrace.monitorEntries(
+                        container.anilist.userLists(token, userId),
+                    )
                 var queued = 0
                 for (entry in entries) {
                     val media = entry.media ?: continue
@@ -204,8 +205,9 @@ class AiringWorker(
         const val ONE_TIME_WORK = "airing-downloads-now"
 
         fun airedEpisodes(media: AlMedia): Int {
+            if (media.status == "FINISHED") return media.episodes ?: 0
             media.nextAiringEpisode?.episode?.let { return (it - 1).coerceAtLeast(0) }
-            return if (media.status == "FINISHED") media.episodes ?: 0 else 0
+            return 0
         }
     }
 }

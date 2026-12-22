@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AudioTrack
@@ -118,6 +119,10 @@ fun DownloadsScreen(
     val activeGroups = remember(activeRows) { DownloadsViewModel.groupRows(activeRows) }
     val failedGroups = remember(failedRows) { DownloadsViewModel.groupRows(failedRows) }
     val completedGroups = remember(completedRows) { DownloadsViewModel.groupRows(completedRows) }
+    val releasing =
+        remember(lists) {
+            AiringGrace.monitorEntries(lists[AlStatus.CURRENT].orEmpty())
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -367,10 +372,6 @@ fun DownloadsScreen(
                     }
                 }
             } else {
-                val releasing =
-                    lists[AlStatus.CURRENT].orEmpty().filter {
-                        it.media?.status == "RELEASING" && it.media.nextAiringEpisode != null
-                    }
                 item {
                     SectionHeader("Seus animes em lançamento · ${releasing.size}")
                 }
@@ -389,6 +390,8 @@ fun DownloadsScreen(
                     val media = entry.media ?: return@items
                     val binding: AiringBinding? = bindings.firstOrNull { it.anilistId == media.id }
                     val next = media.nextAiringEpisode
+                    val finished = media.status == "FINISHED"
+                    val aired = if (finished) media.episodes ?: 0 else (next?.episode ?: 1) - 1
                     HairlineCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onOpenAnime(media.id) },
@@ -407,14 +410,21 @@ fun DownloadsScreen(
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Assistido: EP ${entry.progress ?: 0} · exibido: EP ${(next?.episode ?: 1) - 1}",
+                                    "Assistido: EP ${entry.progress ?: 0} · exibido: EP $aired",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.accent,
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val nextLabel =
+                                        when {
+                                            finished -> "Finalizado recentemente"
+                                            next != null ->
+                                                "próximo EP ${next.episode} em ${timeLeft(next.timeUntilAiring ?: 0)}"
+                                            else -> "em breve"
+                                        }
                                     Pill(
-                                        next?.let { "próximo EP ${it.episode} em ${timeLeft(it.timeUntilAiring ?: 0)}" } ?: "em breve",
+                                        nextLabel,
                                         color = colors.teal,
                                     )
                                     if (binding != null && binding.source.isNotBlank()) {

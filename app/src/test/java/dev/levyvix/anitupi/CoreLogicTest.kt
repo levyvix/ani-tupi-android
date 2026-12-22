@@ -1,7 +1,9 @@
 package dev.levyvix.anitupi
 
 import androidx.media3.exoplayer.offline.Download
+import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.data.anilist.AlAiring
+import dev.levyvix.anitupi.data.anilist.AlFuzzyDate
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlRelationEdge
@@ -254,6 +256,54 @@ class CoreLogicTest {
         assertEquals(10, result[0].aired)
         assertEquals(8, result[0].watched)
         assertEquals(emptyList<HomeViewModel.NewEpisodeAnime>(), HomeViewModel.newEpisodeAnimes(emptyList(), now))
+    }
+
+    @Test
+    fun includesFinishedAnimeWithinGraceInDownloadsMonitor() {
+        val now =
+            java.time.LocalDate
+                .of(2026, 12, 22)
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toEpochSecond() + 12 * 3600
+
+        fun entry(
+            id: Int,
+            listStatus: String,
+            mediaStatus: String,
+            progress: Int = 0,
+            endDate: AlFuzzyDate? = null,
+        ) = AlListEntry(
+            id = id,
+            status = listStatus,
+            progress = progress,
+            media =
+                AlMedia(
+                    id = id,
+                    status = mediaStatus,
+                    episodes = 12,
+                    endDate = endDate,
+                ),
+        )
+
+        val entries =
+            listOf(
+                // Cold Sato-san: finished today, still inside the 60-day grace period.
+                entry(1, "CURRENT", "FINISHED", progress = 11, endDate = AlFuzzyDate(2026, 12, 22)),
+                entry(2, "CURRENT", "FINISHED", progress = 0, endDate = AlFuzzyDate(2025, 1, 1)),
+                entry(3, "CURRENT", "RELEASING"),
+                entry(4, "CURRENT", "NOT_YET_RELEASED"),
+                entry(5, "PLANNING", "FINISHED", endDate = AlFuzzyDate(2026, 12, 22)),
+            )
+
+        assertEquals(
+            listOf(1, 3),
+            AiringGrace.monitorEntries(entries, now).map { it.media?.id },
+        )
+        assertTrue(AiringGrace.isMonitorEligible(entries.first().media, now))
+        assertFalse(AiringGrace.isMonitorEligible(entries[1].media, now))
+        assertTrue(AiringGrace.isWithinGracePeriod(AlFuzzyDate(2026, 10, 24), now))
+        assertFalse(AiringGrace.isWithinGracePeriod(AlFuzzyDate(2026, 10, 23), now))
+        assertFalse(AiringGrace.isWithinGracePeriod(null, now))
     }
 
     @Test
@@ -611,6 +661,19 @@ class CoreLogicTest {
             24,
             dev.levyvix.anitupi.airing.AiringWorker
                 .airedEpisodes(finished),
+        )
+
+        val finishedWithStaleNext =
+            AlMedia(
+                id = 5,
+                status = "FINISHED",
+                episodes = 12,
+                nextAiringEpisode = AlAiring(episode = 10, airingAt = 0, timeUntilAiring = 0),
+            )
+        assertEquals(
+            12,
+            dev.levyvix.anitupi.airing.AiringWorker
+                .airedEpisodes(finishedWithStaleNext),
         )
 
         val notStarted =

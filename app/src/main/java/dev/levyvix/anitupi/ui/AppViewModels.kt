@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import dev.levyvix.anitupi.AppContainer
+import dev.levyvix.anitupi.airing.AiringGrace
 import dev.levyvix.anitupi.airing.AiringScheduler
 import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
@@ -88,8 +89,6 @@ class HomeViewModel(
 
     companion object {
         private const val NINETY_DAYS_SECONDS = 90L * 24 * 60 * 60
-        private const val FINISHED_GRACE_DAYS = 60L
-        private const val SECONDS_PER_DAY = 24L * 60 * 60
 
         /**
          * "Novos episódios" igual à aba do CLI, mas mostrando só os atrasados: animes
@@ -127,17 +126,9 @@ class HomeViewModel(
                     } else if (media.status == "FINISHED") {
                         val total = media.episodes ?: return@mapNotNull null
                         if (watched >= total) return@mapNotNull null
-                        val endDate = media.endDate ?: return@mapNotNull null
-                        val year = endDate.year ?: return@mapNotNull null
-                        val endEpoch =
-                            runCatching {
-                                java.time.LocalDate
-                                    .of(year, endDate.month ?: 1, endDate.day ?: 1)
-                                    .atStartOfDay(java.time.ZoneOffset.UTC)
-                                    .toEpochSecond()
-                            }.getOrNull() ?: return@mapNotNull null
-                        val daysSinceEnd = (nowSeconds - endEpoch) / SECONDS_PER_DAY
-                        if (daysSinceEnd >= FINISHED_GRACE_DAYS) return@mapNotNull null
+                        if (!AiringGrace.isWithinGracePeriod(media.endDate, nowSeconds)) {
+                            return@mapNotNull null
+                        }
                         NewEpisodeAnime(
                             entry = entry,
                             nextEpisode = total,
