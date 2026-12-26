@@ -178,5 +178,32 @@ class DomainRulesTest {
                 context,
             ),
         )
+        assertEquals(
+            1,
+            DetailRules.sourceMatchTier(
+                "Tensei shitara Ken deshita II",
+                emptyMap(),
+                context,
+            ),
+        )
+        val romanMedia =
+            AlMedia(
+                id = 159042,
+                title =
+                    AlTitle(
+                        romaji = "Tensei Shitara Ken Deshita II",
+                        english = "Reincarnated as a Sword Season 2",
+                    ),
+            )
+        val romanContext = DetailRules.buildSourceContext(romanMedia, romanMedia.displayTitle)
+        assertEquals(2, romanContext.desiredSeason)
+        assertEquals(
+            1,
+            DetailRules.sourceMatchTier(
+                "Tensei Shitara Ken Deshita Temporada 2 Legendado",
+                emptyMap(),
+                romanContext,
+            ),
+        )
     }
 }

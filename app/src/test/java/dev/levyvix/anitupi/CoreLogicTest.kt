@@ -89,11 +89,13 @@ class CoreLogicTest {
         assertEquals(3, TextUtils.seasonNumber("Anime 3rd Season"))
         assertEquals(1, TextUtils.seasonNumber("Anime"))
         assertEquals(2, TextUtils.explicitSeasonNumber("Anime Temporada 2"))
+        assertEquals(2, TextUtils.explicitSeasonNumber("Tensei shitara Ken deshita II"))
         assertNull(TextUtils.explicitSeasonNumber("Anime"))
         assertEquals("Tougen Anki", TextUtils.stripAudioSuffix("Tougen Anki - Dublado"))
         assertEquals("Tougen Anki", TextUtils.stripAudioSuffix("Tougen Anki Dublado"))
         assertEquals("Kusuriya no Hitorigoto", TextUtils.stripSeasonMarker("Kusuriya no Hitorigoto 3rd Season", 3))
         assertEquals("Tougen Anki", TextUtils.stripSeasonMarker("Tougen Anki Temporada 2", 2))
+        assertEquals("Tensei shitara Ken deshita", TextUtils.stripSeasonMarker("Tensei shitara Ken deshita II", 2))
     }
 
     @Test
@@ -101,6 +103,15 @@ class CoreLogicTest {
         assertTrue(SearchRanking.rank("Frieren", "Frieren") > SearchRanking.rank("Frieren", "Frieren of the Funeral"))
         assertTrue(SearchRanking.rank("Frieren", "Frieren of the Funeral") > SearchRanking.rank("Frieren", "Sousou no Frieren"))
         assertTrue(SearchRanking.rank("Frieren", "Sousou no Frieren") > SearchRanking.rank("Frieren", "Naruto"))
+    }
+
+    @Test
+    fun ranksCanonicalSeasonTitlesAheadOfUnrelatedPrefixMatches() {
+        val reference = "Tensei Shitara Ken Deshita 2nd Season"
+        val sword = "Tensei shitara Ken deshita II"
+        val slime = "Tensei shitara Slime Datta Ken 2nd Season Dublado"
+        assertEquals(100, SearchRanking.rank(reference, sword))
+        assertTrue(SearchRanking.rank(reference, sword) > SearchRanking.rank(reference, slime))
     }
 
     @Test
