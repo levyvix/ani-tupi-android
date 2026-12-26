@@ -62,6 +62,33 @@ object TextUtils {
             Regex("(?i)(\\d+)(?:nd|rd|th|st)\\s*season"),
         )
 
+    private val romanValues =
+        mapOf(
+            "i" to 1,
+            "ii" to 2,
+            "iii" to 3,
+            "iv" to 4,
+            "v" to 5,
+            "vi" to 6,
+            "vii" to 7,
+            "viii" to 8,
+            "ix" to 9,
+            "x" to 10,
+            "xi" to 11,
+            "xii" to 12,
+            "xiii" to 13,
+            "xiv" to 14,
+            "xv" to 15,
+            "xvi" to 16,
+            "xvii" to 17,
+            "xviii" to 18,
+            "xix" to 19,
+            "xx" to 20,
+        )
+    private val standaloneRoman = Regex("(?i)\\b([ivx]{2,})\\b")
+
+    private fun romanToInt(token: String): Int? = romanValues[token.lowercase(Locale.ROOT)]
+
     /** Returns the season explicitly present in the title, or null when absent. */
     fun explicitSeasonNumber(title: String): Int? {
         for (pattern in seasonPatterns) {
@@ -73,7 +100,8 @@ object TextUtils {
                     ?.toIntOrNull()
             if (value != null && value > 0) return value
         }
-        return null
+        val roman = standaloneRoman.find(title)?.groupValues?.getOrNull(1)
+        return roman?.let(::romanToInt)?.takeIf { it > 0 }
     }
 
     fun seasonNumber(title: String): Int = explicitSeasonNumber(title) ?: 1
@@ -85,23 +113,35 @@ object TextUtils {
     ): String {
         var result = title.trim()
         val patterns =
-            if (season != null) {
-                val n = Regex.escape(season.toString())
-                listOf(
-                    Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*0*$n\\b"),
-                    Regex("(?i)\\s*[-–—|:]?\\s*0*$n(?:nd|rd|th|st)\\s*season\\b"),
-                    Regex("(?i)\\s+0*$n\\s*$"),
-                )
-            } else {
-                listOf(
-                    Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*\\d+\\b"),
-                    Regex("(?i)\\s*[-–—|:]?\\s*\\d+(?:nd|rd|th|st)\\s*season\\b"),
-                )
+            buildList {
+                if (season != null) {
+                    val n = Regex.escape(season.toString())
+                    add(Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*0*$n\\b"))
+                    add(Regex("(?i)\\s*[-–—|:]?\\s*0*$n(?:nd|rd|th|st)\\s*season\\b"))
+                    add(Regex("(?i)\\s+0*$n\\s*$"))
+                    if (season >= 2) {
+                        val roman = romanValues.entries.firstOrNull { it.value == season }?.key
+                        if (roman != null) {
+                            add(Regex("(?i)\\s*[-–—|:]?\\s*\\b${Regex.escape(roman)}\\b"))
+                        }
+                    }
+                } else {
+                    add(Regex("(?i)\\s*[-–—|:]?\\s*(?:temporada|season)\\s*\\d+\\b"))
+                    add(Regex("(?i)\\s*[-–—|:]?\\s*\\d+(?:nd|rd|th|st)\\s*season\\b"))
+                }
             }
         for (pattern in patterns) {
             result = pattern.replace(result, " ").trim()
         }
         return result.replace(spaces, " ").trim()
+    }
+
+    /** Canonicalizes equivalent season wordings so rankings compare the same show. */
+    fun canonicalizeSeasonTitle(title: String): String {
+        val season = explicitSeasonNumber(title) ?: return title
+        val base = stripSeasonMarker(stripAudioSuffix(title), season).trim()
+        if (base.isEmpty()) return title
+        return "$base season $season"
     }
 
     /**
@@ -126,8 +166,8 @@ object SearchRanking {
         query: String,
         title: String,
     ): Int {
-        val q = TextUtils.normalizeQuery(query)
-        val t = TextUtils.normalizeQuery(title)
+        val q = TextUtils.normalizeQuery(TextUtils.canonicalizeSeasonTitle(query))
+        val t = TextUtils.normalizeQuery(TextUtils.canonicalizeSeasonTitle(title))
         if (q.isEmpty() || t.isEmpty()) return 0
         return when {
             t == q -> 100
