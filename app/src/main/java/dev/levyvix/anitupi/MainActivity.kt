@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -96,11 +97,15 @@ import dev.levyvix.anitupi.ui.screens.SearchScreen
 import dev.levyvix.anitupi.ui.screens.SettingsScreen
 import dev.levyvix.anitupi.ui.theme.AniTupiTheme
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val pendingAnimeRequests = MutableStateFlow<Int?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingAnimeRequests.value = intent.animeIdExtra()
         val container = (application as AniTupiApp).container
         setContent {
             // Only theme changes recompose the root; other settings update their own screens.
@@ -113,9 +118,21 @@ class MainActivity : ComponentActivity() {
                     else -> systemDark
                 }
             AniTupiTheme(darkTheme = darkTheme) {
-                AniTupiAppUi(container)
+                AniTupiAppUi(container, pendingAnimeRequests)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.animeIdExtra()?.let { pendingAnimeRequests.value = it }
+    }
+
+    private fun Intent.animeIdExtra(): Int? = getIntExtra(EXTRA_ANIME_ID, -1).takeIf { it > 0 }
+
+    companion object {
+        const val EXTRA_ANIME_ID = "extra_anime_id"
     }
 }
 
@@ -137,8 +154,17 @@ private fun <T : ViewModel> vmFactory(create: () -> T): ViewModelProvider.Factor
     }
 
 @Composable
-private fun AniTupiAppUi(container: AppContainer) {
+private fun AniTupiAppUi(
+    container: AppContainer,
+    pendingAnimeRequests: MutableStateFlow<Int?>,
+) {
     val navController = rememberNavController()
+    val pendingAnimeId by pendingAnimeRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAnimeId) {
+        val id = pendingAnimeId ?: return@LaunchedEffect
+        pendingAnimeRequests.value = null
+        navController.navigate("anime/$id")
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route.orEmpty()
     val showBottomBar = route in topLevelRoutes

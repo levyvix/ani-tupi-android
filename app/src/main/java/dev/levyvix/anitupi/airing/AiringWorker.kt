@@ -2,7 +2,9 @@ package dev.levyvix.anitupi.airing
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -13,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.levyvix.anitupi.AniTupiApp
 import dev.levyvix.anitupi.AppContainer
+import dev.levyvix.anitupi.MainActivity
 import dev.levyvix.anitupi.R
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.AiringBinding
@@ -61,6 +64,7 @@ class AiringWorker(
                     container.anilist.userLists(token, userId),
                 )
             var queued = 0
+            var queuedAnimeId: Int? = null
             for (entry in entries) {
                 val media = entry.media ?: continue
                 val aired = AiringRules.airedEpisodes(media)
@@ -69,10 +73,14 @@ class AiringWorker(
                 val existing = container.airing.find(media.id)
                 if (existing != null && !existing.enabled) continue
                 val context = DetailRules.buildSourceContext(media, media.displayTitle)
-                queued += processEntry(container, media, existing, context, watched, aired)
+                val added = processEntry(container, media, existing, context, watched, aired)
+                if (added > 0) {
+                    queued += added
+                    queuedAnimeId = media.id
+                }
             }
             if (queued > 0 && container.settings.state.value.airingNotifications) {
-                notifyQueued(applicationContext, queued)
+                notifyQueued(applicationContext, queued, queuedAnimeId)
             }
             Result.success()
         } catch (_: Exception) {
@@ -337,6 +345,7 @@ class AiringWorker(
     private fun notifyQueued(
         context: Context,
         count: Int,
+        animeId: Int?,
     ) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
@@ -346,6 +355,20 @@ class AiringWorker(
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
+        val contentIntent =
+            animeId?.let { id ->
+                val intent =
+                    Intent(context, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(MainActivity.EXTRA_ANIME_ID, id)
+                    }
+                PendingIntent.getActivity(
+                    context,
+                    id,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
         val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
@@ -353,7 +376,8 @@ class AiringWorker(
                 .setContentTitle(context.getString(R.string.airing_notification_title))
                 .setContentText(
                     context.resources.getQuantityString(R.plurals.airing_notification_text, count, count),
-                ).setAutoCancel(true)
+                ).setContentIntent(contentIntent)
+                .setAutoCancel(true)
                 .build()
         manager.notify(AIRING_NOTIFICATION_ID, notification)
     }
