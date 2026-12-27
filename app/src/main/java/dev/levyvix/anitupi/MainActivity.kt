@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -77,6 +78,7 @@ import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.MangaDetailViewModel
 import dev.levyvix.anitupi.ui.MangaReaderViewModel
 import dev.levyvix.anitupi.ui.MangaViewModel
+import dev.levyvix.anitupi.ui.NotificationsViewModel
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
@@ -89,16 +91,21 @@ import dev.levyvix.anitupi.ui.screens.LibraryScreen
 import dev.levyvix.anitupi.ui.screens.MangaDetailScreen
 import dev.levyvix.anitupi.ui.screens.MangaReaderScreen
 import dev.levyvix.anitupi.ui.screens.MangaScreen
+import dev.levyvix.anitupi.ui.screens.NotificationsScreen
 import dev.levyvix.anitupi.ui.screens.PlayerScreen
 import dev.levyvix.anitupi.ui.screens.SearchScreen
 import dev.levyvix.anitupi.ui.screens.SettingsScreen
 import dev.levyvix.anitupi.ui.theme.AniTupiTheme
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val pendingAnimeRequests = MutableStateFlow<Int?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingAnimeRequests.value = intent.animeIdExtra()
         val container = (application as AniTupiApp).container
         setContent {
             // Only theme changes recompose the root; other settings update their own screens.
@@ -111,9 +118,21 @@ class MainActivity : ComponentActivity() {
                     else -> systemDark
                 }
             AniTupiTheme(darkTheme = darkTheme) {
-                AniTupiAppUi(container)
+                AniTupiAppUi(container, pendingAnimeRequests)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.animeIdExtra()?.let { pendingAnimeRequests.value = it }
+    }
+
+    private fun Intent.animeIdExtra(): Int? = getIntExtra(EXTRA_ANIME_ID, -1).takeIf { it > 0 }
+
+    companion object {
+        const val EXTRA_ANIME_ID = "extra_anime_id"
     }
 }
 
@@ -135,8 +154,21 @@ private fun <T : ViewModel> vmFactory(create: () -> T): ViewModelProvider.Factor
     }
 
 @Composable
-private fun AniTupiAppUi(container: AppContainer) {
+private fun AniTupiAppUi(
+    container: AppContainer,
+    pendingAnimeRequests: MutableStateFlow<Int?>,
+) {
     val navController = rememberNavController()
+    val pendingAnimeId by pendingAnimeRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAnimeId) {
+        val id = pendingAnimeId ?: return@LaunchedEffect
+        pendingAnimeRequests.value = null
+        // Sempre abre os detalhes do anime (sem episódio automático) e limpa o player do caminho.
+        navController.navigate("anime/$id") {
+            popUpTo(navController.graph.findStartDestination().id)
+            launchSingleTop = true
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route.orEmpty()
     val showBottomBar = route in topLevelRoutes
@@ -225,6 +257,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                             onOpenManga = { navController.navigate("manga") },
                             onOpenHistory = { navController.navigate("history") },
                             onOpenProfile = { selectTab("library") },
+                            onOpenNotifications = { navController.navigate("notifications") },
                             onOpenSettings = { navController.navigate("settings") },
                         )
                     }
@@ -292,6 +325,17 @@ private fun AniTupiAppUi(container: AppContainer) {
                                     ),
                                 )
                             },
+                        )
+                    }
+                }
+
+                composable("notifications") {
+                    val vm: NotificationsViewModel = viewModel(factory = vmFactory { NotificationsViewModel(container) })
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        NotificationsScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenAnime = { id -> navController.navigate("anime/$id") },
                         )
                     }
                 }

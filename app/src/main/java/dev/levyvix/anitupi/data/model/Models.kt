@@ -166,3 +166,26 @@ data class AiringBinding(
     val lastDownloadedEpisode: Int = 0,
     val enabled: Boolean = true,
 )
+
+@Serializable
+enum class NotificationKind {
+    NEW_EPISODE,
+    ANIME_ADDED,
+    DOWNLOAD_COMPLETED,
+}
+
+/** One event shown in the in-app notifications feed. */
+@Serializable
+data class AppNotification(
+    val id: String,
+    val kind: NotificationKind,
+    val title: String,
+    val body: String,
+    val cover: String? = null,
+    val anilistId: Int? = null,
+    val episodeNumber: Int? = null,
+    /** Episodes covered by a grouped download notification. */
+    val episodeNumbers: List<Int> = emptyList(),
+    val createdAt: Long = 0,
+    val read: Boolean = false,
+)

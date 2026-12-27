@@ -14,6 +14,7 @@ import dev.levyvix.anitupi.domain.AudioTrack
 import dev.levyvix.anitupi.domain.DetailRules
 import dev.levyvix.anitupi.domain.EpisodeFilter
 import dev.levyvix.anitupi.domain.HistoryRules
+import dev.levyvix.anitupi.domain.NotificationRules
 import dev.levyvix.anitupi.domain.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
 import dev.levyvix.anitupi.playback.PlaybackRequest
@@ -487,6 +488,7 @@ class DetailViewModel(
             _state.value = _state.value.copy(message = "Entre no AniList para sincronizar")
             return
         }
+        val wasOnList = media.mediaListEntry != null
         viewModelScope.launch {
             val desiredStatus = status ?: AniListRules.defaultStatusForProgress(progress)
             val desiredProgress =
@@ -512,6 +514,16 @@ class DetailViewModel(
                             media = updated,
                             message = "Sincronizado com o AniList",
                         )
+                    if (entry != null && !wasOnList) {
+                        container.notifications.add(
+                            NotificationRules.animeAdded(
+                                anilistId = media.id,
+                                animeTitle = media.displayTitle,
+                                cover = media.cover,
+                                createdAt = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
                 }.onFailure { e ->
                     _state.value = _state.value.copy(message = e.message ?: "Falha ao sincronizar")
                 }
