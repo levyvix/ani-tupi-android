@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.anilist.AlMedia
+import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.domain.AiringRules
 import dev.levyvix.anitupi.domain.BrowsePreset
@@ -90,12 +91,27 @@ fun HomeScreen(
                 .mapNotNull { it.media }
                 .associate { it.id to it.displayTitle }
         }
+    val completedAnilistIds =
+        remember(lists) {
+            lists[AlStatus.COMPLETED]
+                .orEmpty()
+                .mapNotNull { entry -> entry.media?.id }
+                .toSet()
+        }
+    val knownTotalsByAnilistId =
+        remember(lists) {
+            lists.values
+                .flatten()
+                .mapNotNull { entry ->
+                    val media = entry.media ?: return@mapNotNull null
+                    val total = media.episodes?.takeIf { it > 0 } ?: return@mapNotNull null
+                    media.id to total
+                }.toMap()
+        }
     val continueEntries =
-        remember(history, anilistTitles) {
-            history
-                .filterNot { PlaybackProgress.isCompleted(it) }
-                .take(12)
-                .map { entry ->
+        remember(history, anilistTitles, completedAnilistIds, knownTotalsByAnilistId) {
+            val titledHistory =
+                history.map { entry ->
                     val title = entry.anilistId?.let(anilistTitles::get)
                     if (!title.isNullOrBlank() && title != entry.animeTitle) {
                         entry.copy(animeTitle = title)
@@ -103,6 +119,12 @@ fun HomeScreen(
                         entry
                     }
                 }
+            PlaybackProgress
+                .continueWatching(
+                    titledHistory,
+                    completedAnilistIds = completedAnilistIds,
+                    knownTotalsByAnilistId = knownTotalsByAnilistId,
+                ).take(12)
         }
 
     LazyColumn(
