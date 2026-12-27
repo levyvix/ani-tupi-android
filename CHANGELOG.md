@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/levyvix/ani-tupi-android/compare/v0.14.0...v0.15.0) (2026-12-27)
+
+
+### Features
+
+* adiciona central de notificações no app ([#74](https://github.com/levyvix/ani-tupi-android/issues/74)) ([6cdaaad](https://github.com/levyvix/ani-tupi-android/commit/6cdaaadd5dc8d0405e71bae0cbe729353c8ecced))
+
+
+### Bug Fixes
+
+* lembra áudio escolhido em continuar assistindo ([#71](https://github.com/levyvix/ani-tupi-android/issues/71)) ([19eb852](https://github.com/levyvix/ani-tupi-android/commit/19eb8525d0933d4760ecfbbd22f521fc7acc7235))
+
 ## [0.14.0](https://github.com/levyvix/ani-tupi-android/compare/v0.13.1...v0.14.0) (2026-12-27)
 
 
