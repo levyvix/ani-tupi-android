@@ -13,6 +13,7 @@ import dev.levyvix.anitupi.domain.AniListRules
 import dev.levyvix.anitupi.domain.AudioTrack
 import dev.levyvix.anitupi.domain.DetailRules
 import dev.levyvix.anitupi.domain.EpisodeFilter
+import dev.levyvix.anitupi.domain.HistoryRules
 import dev.levyvix.anitupi.domain.TextUtils
 import dev.levyvix.anitupi.download.DownloadActions
 import dev.levyvix.anitupi.playback.PlaybackRequest
@@ -31,6 +32,7 @@ class DetailViewModel(
     private val initialUrl: String?,
     private val initialTitle: String?,
     private val autoPlayEpisode: Int? = null,
+    private val initialAudio: String? = null,
 ) : AndroidViewModel(application) {
     private val container = (application as AniTupiApp).container
 
@@ -157,14 +159,24 @@ class DetailViewModel(
                 animeUrl = initialUrl,
                 title = resolvedTitle,
             )
+            val rememberedAudio =
+                AudioTrack.normalize(initialAudio)
+                    ?: HistoryRules.rememberedAudio(
+                        entries = container.history.state.value,
+                        anilistId = media?.id,
+                        source = initialSource,
+                        animeUrl = initialUrl,
+                        title = resolvedTitle,
+                    )
             val explicit =
                 if (initialSource != null && initialUrl != null) {
-                    val explicitAudio = AudioTrack.resolve(null, title = initialTitle, url = initialUrl)
+                    val explicitAudio =
+                        rememberedAudio ?: AudioTrack.resolve(null, title = initialTitle, url = initialUrl)
                     AnimeSource(initialUrl, initialSource, audio = explicitAudio)
                 } else {
                     null
                 }
-            audioPreference = explicit?.audio
+            audioPreference = rememberedAudio ?: explicit?.audio
             val context = DetailRules.buildSourceContext(media, resolvedTitle)
             matchContext = context
             val initialVariant = explicit?.let { registerVariant(it, tier = 0, load = false) }
