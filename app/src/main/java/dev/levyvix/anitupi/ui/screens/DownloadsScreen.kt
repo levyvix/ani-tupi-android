@@ -179,8 +179,8 @@ fun DownloadsScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Os episódios baixados ficam salvos em Downloads/ani-tupi/downloads. " +
-                            "Depois de reinstalar, toque acima e selecione essa pasta para restaurar sem baixar de novo.",
+                        "Para guardar uma cópia dos episódios, use \"Salvar backups\" na lista de downloads. " +
+                            "Depois de reinstalar, toque acima e selecione Downloads/ani-tupi/downloads para restaurar sem baixar de novo.",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textTertiary,
                     )
@@ -241,14 +241,24 @@ fun DownloadsScreen(
             }
             if (completedGroups.isNotEmpty()) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Disponíveis offline · ${completedRows.size}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text,
+                    Text(
+                        "Disponíveis offline · ${completedRows.size}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryButton(
+                            text = "Salvar backups",
+                            icon = Icons.Rounded.CloudDownload,
+                            onClick = viewModel::backupCompleted,
                             modifier = Modifier.weight(1f),
                         )
-                        SecondaryButton("Limpar concluídos", onClick = viewModel::clearCompleted)
+                        SecondaryButton(
+                            text = "Limpar concluídos",
+                            onClick = viewModel::clearCompleted,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                 }

@@ -156,31 +156,43 @@ object DownloadBackup {
         download: Download,
         keys: Set<String>,
         overwrite: Boolean = true,
-    ) {
+    ): Boolean =
         mutex.withLock {
             backupLocked(context, cache, download, keys, overwrite)
         }
-    }
 
     suspend fun backupExistingIfMissing(
         context: Context,
         cache: SimpleCache,
         downloads: List<Download>,
     ) {
+        backupMissing(context, cache, downloads)
+    }
+
+    /** Exports completed downloads that still have no backup file; returns how many were created. */
+    suspend fun backupMissing(
+        context: Context,
+        cache: SimpleCache,
+        downloads: List<Download>,
+    ): Int {
+        var created = 0
         for (download in downloads) {
             if (download.state != Download.STATE_COMPLETED) continue
             mutex.withLock {
-                runCatching {
-                    if (hasBackup(context, download.request.id)) return@runCatching
-                    val keys =
-                        DownloadKeyStore
-                            .keys(context, download.request.id)
-                            .ifEmpty { discoverLegacyKeys(cache, download) }
-                    DownloadKeyStore.write(context, download.request.id, keys)
-                    backupLocked(context, cache, download, keys, overwrite = false)
-                }
+                val written =
+                    runCatching {
+                        if (hasBackup(context, download.request.id)) return@runCatching false
+                        val keys =
+                            DownloadKeyStore
+                                .keys(context, download.request.id)
+                                .ifEmpty { discoverLegacyKeys(cache, download) }
+                        DownloadKeyStore.write(context, download.request.id, keys)
+                        backupLocked(context, cache, download, keys, overwrite = false)
+                    }.getOrDefault(false)
+                if (written) created++
             }
         }
+        return created
     }
 
     suspend fun delete(
@@ -286,10 +298,10 @@ object DownloadBackup {
         download: Download,
         keys: Set<String>,
         overwrite: Boolean,
-    ) {
+    ): Boolean =
         runCatching {
             val id = download.request.id
-            if (!overwrite && hasBackup(context, id)) return@runCatching
+            if (!overwrite && hasBackup(context, id)) return@runCatching false
             val allKeys = keys.toMutableSet()
             val rootKey = download.request.customCacheKey ?: download.request.uri.toString()
             allKeys.add(rootKey)
@@ -311,7 +323,7 @@ object DownloadBackup {
                     entries.add(backupSpan to file)
                 }
             }
-            if (spans.isEmpty()) return@runCatching
+            if (spans.isEmpty()) return@runCatching false
             val manifest =
                 DownloadBackupManifest(
                     id = id,
@@ -329,7 +341,7 @@ object DownloadBackup {
                 )
             val finalName = "$FILE_PREFIX${safeFilePart(id)}.zip"
             val tempName = "$finalName.tmp"
-            val target = createBackupTarget(context, tempName, finalName) ?: return@runCatching
+            val target = createBackupTarget(context, tempName, finalName) ?: return@runCatching false
             try {
                 ZipOutputStream(BufferedOutputStream(target.stream)).use { zip ->
                     zip.setLevel(Deflater.NO_COMPRESSION)
@@ -352,9 +364,10 @@ object DownloadBackup {
                 target.finish()
             } catch (_: Exception) {
                 runCatching { target.abort() }
+                return@runCatching false
             }
-        }
-    }
+            true
+        }.getOrDefault(false)
 
     private fun restoreOne(
         context: Context,

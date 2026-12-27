@@ -1,6 +1,7 @@
 package dev.levyvix.anitupi.data.model
 
 import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.DownloadQuality
 import dev.levyvix.anitupi.domain.DownloadRules
 import dev.levyvix.anitupi.domain.EpisodeRules
 import dev.levyvix.anitupi.domain.IntroSkip
@@ -127,6 +128,8 @@ data class AppSettings(
     val lastUpdateCheck: Long = 0,
     val recentSearches: List<String> = emptyList(),
     val downloadWifiOnly: Boolean = false,
+    val downloadAutoBackup: Boolean = false,
+    val downloadQuality: String = DownloadQuality.DEFAULT,
 )
 
 @Serializable
