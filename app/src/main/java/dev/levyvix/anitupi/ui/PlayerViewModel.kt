@@ -298,6 +298,7 @@ class PlayerViewModel(
                 episodeTitle = episode.title,
                 episodeUrl = episode.url,
                 totalEpisodes = request.totalEpisodes.takeIf { it > 0 } ?: base.totalEpisodes,
+                audio = AudioTrack.normalizedOrLegendado(episode.audio),
             )
         if (tracking) container.history.upsert(updated)
         return updated

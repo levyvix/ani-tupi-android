@@ -72,4 +72,22 @@ object HistoryRules {
             }
         }
     }
+
+    /** Audio variant remembered for an anime, used when reopening it or continuing from history. */
+    fun rememberedAudio(
+        entries: List<HistoryEntry>,
+        anilistId: Int?,
+        source: String?,
+        animeUrl: String?,
+        title: String?,
+    ): String? {
+        val normalizedTitle = title?.trim().orEmpty()
+        val entry =
+            entries.firstOrNull { entry ->
+                (anilistId != null && entry.anilistId == anilistId) ||
+                    (source != null && animeUrl != null && entry.source == source && entry.animeUrl == animeUrl) ||
+                    (normalizedTitle.isNotEmpty() && entry.animeTitle == normalizedTitle)
+            }
+        return entry?.let { AudioTrack.normalize(it.audio) }
+    }
 }

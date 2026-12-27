@@ -93,6 +93,8 @@ data class HistoryEntry(
     val episodeUrl: String = "",
     val totalEpisodes: Int = 0,
     val updatedAt: Long = 0,
+    /** Last audio variant used ("legendado"/"dublado"), restored on resume. */
+    val audio: String? = null,
     val watchedEpisodes: List<Int> = emptyList(),
     /** Saved playback position in milliseconds per "season-number" episode key. */
     val episodePositionsMs: Map<String, Long> = emptyMap(),

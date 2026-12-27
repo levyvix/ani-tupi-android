@@ -216,6 +216,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                         title = entry.animeTitle,
                                         anilistId = entry.anilistId,
                                         episode = PlaybackProgress.continueEpisodeNumber(entry),
+                                        audio = entry.audio,
                                     ),
                                 )
                             },
@@ -287,6 +288,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                                         title = entry.animeTitle,
                                         anilistId = entry.anilistId,
                                         episode = PlaybackProgress.continueEpisodeNumber(entry),
+                                        audio = entry.audio,
                                     ),
                                 )
                             },
@@ -389,13 +391,14 @@ private fun AniTupiAppUi(container: AppContainer) {
                         url = null,
                         title = null,
                         episode = null,
+                        audio = null,
                         pluginNames = pluginNames,
                         navController = navController,
                     )
                 }
 
                 composable(
-                    route = "detail?source={source}&url={url}&title={title}&anilistId={anilistId}&episode={episode}",
+                    route = "detail?source={source}&url={url}&title={title}&anilistId={anilistId}&episode={episode}&audio={audio}",
                     arguments =
                         listOf(
                             navArgument("source") {
@@ -418,6 +421,10 @@ private fun AniTupiAppUi(container: AppContainer) {
                                 type = NavType.IntType
                                 defaultValue = -1
                             },
+                            navArgument("audio") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
                         ),
                 ) { entry ->
                     val args = entry.arguments
@@ -428,6 +435,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                         url = args?.getString("url")?.takeIf { it.isNotBlank() },
                         title = args?.getString("title")?.takeIf { it.isNotBlank() },
                         episode = args?.getInt("episode")?.takeIf { it > 0 },
+                        audio = args?.getString("audio")?.takeIf { it.isNotBlank() },
                         pluginNames = pluginNames,
                         navController = navController,
                     )
@@ -463,18 +471,19 @@ private fun DetailDestination(
     url: String?,
     title: String?,
     episode: Int?,
+    audio: String?,
     pluginNames: Map<String, String>,
     navController: NavHostController,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as AniTupiApp
-    val key = "detail-$anilistId-$source-$url-$title-$episode"
+    val key = "detail-$anilistId-$source-$url-$title-$episode-$audio"
     val vm: DetailViewModel =
         viewModel(
             key = key,
             factory =
                 vmFactory {
-                    DetailViewModel(app, anilistId, source, url, title, episode)
+                    DetailViewModel(app, anilistId, source, url, title, episode, audio)
                 },
         )
     DetailScreen(
@@ -492,6 +501,7 @@ private fun detailRoute(
     title: String? = null,
     anilistId: Int? = null,
     episode: Int? = null,
+    audio: String? = null,
 ): String {
     val q =
         buildList {
@@ -500,6 +510,7 @@ private fun detailRoute(
             add("title=${Uri.encode(title.orEmpty())}")
             add("anilistId=${anilistId ?: -1}")
             add("episode=${episode ?: -1}")
+            add("audio=${Uri.encode(audio.orEmpty())}")
         }.joinToString("&")
     return "detail?$q"
 }

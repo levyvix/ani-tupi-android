@@ -142,6 +142,39 @@ class DomainRulesTest {
     }
 
     @Test
+    fun remembersAudioVariantFromHistory() {
+        val dubbed =
+            HistoryEntry(
+                animeTitle = "Anime A",
+                animeUrl = "https://example.com/a",
+                source = "test",
+                anilistId = 7,
+                audio = AudioTrack.DUBLADO,
+            )
+        val legacy =
+            HistoryEntry(
+                animeTitle = "Anime B",
+                animeUrl = "https://example.com/b",
+                source = "test",
+            )
+        val entries = listOf(dubbed, legacy)
+        assertEquals(
+            AudioTrack.DUBLADO,
+            HistoryRules.rememberedAudio(entries, 7, null, null, null),
+        )
+        assertEquals(
+            AudioTrack.DUBLADO,
+            HistoryRules.rememberedAudio(entries, null, "test", "https://example.com/a", null),
+        )
+        assertEquals(
+            AudioTrack.DUBLADO,
+            HistoryRules.rememberedAudio(entries, null, null, null, "Anime A"),
+        )
+        assertNull(HistoryRules.rememberedAudio(entries, 8, "test", "https://example.com/b", "Anime B"))
+        assertNull(HistoryRules.rememberedAudio(entries, 8, null, null, "Outro"))
+    }
+
+    @Test
     fun togglesPluginsFromSettings() {
         val settings = AppSettings()
         assertTrue(SettingsRules.isPluginEnabled(settings, "a"))
