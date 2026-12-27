@@ -14,7 +14,8 @@ if adb devices | grep -q "emulator-.*device"; then
 else
   echo "Iniciando AVD $AVD..."
   DISPLAY="$DISPLAY_VALUE" QT_QPA_PLATFORM=xcb nohup "$ANDROID_HOME/emulator/emulator" \
-    -avd "$AVD" -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+    -avd "$AVD" -no-snapshot -no-boot-anim -gpu host -no-audio \
+    -camera-back none -camera-front none -no-metrics -cores 3 -memory 3072 \
     > /tmp/opencode/emulator.log 2>&1 &
 fi
 
