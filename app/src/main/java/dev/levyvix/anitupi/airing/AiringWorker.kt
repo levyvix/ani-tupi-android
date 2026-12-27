@@ -22,6 +22,7 @@ import dev.levyvix.anitupi.data.model.SearchHit
 import dev.levyvix.anitupi.domain.AiringRules
 import dev.levyvix.anitupi.domain.AudioTrack
 import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.NotificationRules
 import dev.levyvix.anitupi.download.DownloadActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -171,6 +172,14 @@ class AiringWorker(
             if (newest != binding.lastDownloadedEpisode) {
                 container.airing.upsert(binding.copy(lastDownloadedEpisode = newest))
             }
+            NotificationRules
+                .newEpisode(
+                    anilistId = media.id,
+                    animeTitle = media.displayTitle,
+                    cover = media.cover,
+                    episodes = enqueued.toList(),
+                    createdAt = System.currentTimeMillis(),
+                )?.let(container.notifications::add)
         }
         return enqueued.size
     }

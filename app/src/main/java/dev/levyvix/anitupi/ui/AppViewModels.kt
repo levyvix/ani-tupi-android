@@ -14,6 +14,7 @@ import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
+import dev.levyvix.anitupi.data.model.AppNotification
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
@@ -65,6 +66,7 @@ class HomeViewModel(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     val history: StateFlow<List<HistoryEntry>> = container.history.state
+    val notifications: StateFlow<List<AppNotification>> = container.notifications.state
     val token: StateFlow<AniListToken?> = container.auth.state
     val updateState: StateFlow<dev.levyvix.anitupi.data.update.UpdateState> = container.updates.state
     val lists: StateFlow<Map<AlStatus, List<AlListEntry>>> = container.anilistRepo.lists

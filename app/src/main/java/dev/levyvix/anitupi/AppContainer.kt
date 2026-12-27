@@ -15,6 +15,7 @@ import dev.levyvix.anitupi.data.repo.AuthRepository
 import dev.levyvix.anitupi.data.repo.DownloadsRepository
 import dev.levyvix.anitupi.data.repo.HistoryRepository
 import dev.levyvix.anitupi.data.repo.MangaRepository
+import dev.levyvix.anitupi.data.repo.NotificationRepository
 import dev.levyvix.anitupi.data.repo.PendingProgressRepository
 import dev.levyvix.anitupi.data.repo.SettingsRepository
 import dev.levyvix.anitupi.data.update.UpdateManager
@@ -51,6 +52,7 @@ class AppContainer(
     val manga = MangaClient()
     val mangaHistory = MangaRepository(prefs)
     val airing = AiringRepository(prefs)
+    val notifications = NotificationRepository(prefs)
     val auth = AuthRepository(appContext, prefs)
     val downloads = DownloadsRepository(prefs)
     val anilist = AniListClient()
@@ -74,6 +76,14 @@ class AppContainer(
             runCatching {
                 val meta = Http.json.decodeFromString(DownloadMeta.serializer(), String(request.data))
                 downloads.add(meta.toDownloadedEpisode())
+                notifications.addDownload(
+                    animeTitle = meta.animeTitle,
+                    episodeNumber = meta.episodeNumber,
+                    anilistId = meta.anilistId,
+                    cover = meta.cover,
+                    audio = meta.audio,
+                    createdAt = System.currentTimeMillis(),
+                )
             }
         }
         Downloads.onRestored = { request ->

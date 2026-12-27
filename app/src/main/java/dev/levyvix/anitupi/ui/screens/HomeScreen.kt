@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -48,6 +49,7 @@ import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.domain.AiringRules
 import dev.levyvix.anitupi.domain.BrowsePreset
+import dev.levyvix.anitupi.domain.NotificationRules
 import dev.levyvix.anitupi.domain.PlaybackProgress
 import dev.levyvix.anitupi.ui.HomeViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -71,10 +73,13 @@ fun HomeScreen(
     onOpenManga: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotifications = remember(notifications) { NotificationRules.unreadCount(notifications) }
     val token by viewModel.token.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val lists by viewModel.lists.collectAsStateWithLifecycle()
@@ -138,6 +143,41 @@ fun HomeScreen(
                     subtitle = "Seu anime, sem sair do celular.",
                     modifier = Modifier.weight(1f),
                 )
+                Box {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, CircleShape),
+                    ) {
+                        Icon(
+                            Icons.Outlined.NotificationsNone,
+                            "Notificações",
+                            tint = colors.text,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    if (unreadNotifications > 0) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (unreadNotifications > 99) "99+" else unreadNotifications.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onAccent,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 if (token?.avatar != null) {
                     AsyncImage(
                         model = token?.avatar,

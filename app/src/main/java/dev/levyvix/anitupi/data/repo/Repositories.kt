@@ -4,6 +4,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import dev.levyvix.anitupi.data.model.AiringBinding
 import dev.levyvix.anitupi.data.model.AniListToken
+import dev.levyvix.anitupi.data.model.AppNotification
 import dev.levyvix.anitupi.data.model.AppSettings
 import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.model.HistoryEntry
@@ -11,6 +12,7 @@ import dev.levyvix.anitupi.data.model.PendingAniListProgress
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.domain.DownloadRules
 import dev.levyvix.anitupi.domain.HistoryRules
+import dev.levyvix.anitupi.domain.NotificationRules
 import dev.levyvix.anitupi.domain.PendingProgressRules
 import dev.levyvix.anitupi.domain.SettingsRules
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -180,6 +182,67 @@ class AiringRepository(
     }
 
     fun find(anilistId: Int): AiringBinding? = state.value.firstOrNull { it.anilistId == anilistId }
+}
+
+/** Persisted in-app notifications feed (new episodes, list additions, finished downloads). */
+class NotificationRepository(
+    prefs: SharedPreferences,
+) : JsonStore<List<AppNotification>>(
+        prefs,
+        "notifications",
+        ListSerializer(AppNotification.serializer()),
+        emptyList(),
+    ) {
+    @Synchronized
+    fun add(notification: AppNotification) {
+        val next = NotificationRules.add(state.value, notification)
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun addDownload(
+        animeTitle: String,
+        episodeNumber: Int,
+        anilistId: Int?,
+        cover: String?,
+        audio: String?,
+        createdAt: Long,
+    ) {
+        val next =
+            NotificationRules.addDownload(
+                existing = state.value,
+                animeTitle = animeTitle,
+                episodeNumber = episodeNumber,
+                anilistId = anilistId,
+                cover = cover,
+                audio = audio,
+                createdAt = createdAt,
+            )
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun markRead(id: String) {
+        val next = NotificationRules.markRead(state.value, id)
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun markAllRead() {
+        val next = NotificationRules.markAllRead(state.value)
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun remove(id: String) {
+        val next = NotificationRules.remove(state.value, id)
+        if (next != state.value) save(next)
+    }
+
+    @Synchronized
+    fun clear() {
+        if (state.value.isNotEmpty()) save(emptyList())
+    }
 }
 
 class AuthRepository(

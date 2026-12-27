@@ -77,6 +77,7 @@ import dev.levyvix.anitupi.ui.LibraryViewModel
 import dev.levyvix.anitupi.ui.MangaDetailViewModel
 import dev.levyvix.anitupi.ui.MangaReaderViewModel
 import dev.levyvix.anitupi.ui.MangaViewModel
+import dev.levyvix.anitupi.ui.NotificationsViewModel
 import dev.levyvix.anitupi.ui.PlayerViewModel
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.SettingsViewModel
@@ -89,6 +90,7 @@ import dev.levyvix.anitupi.ui.screens.LibraryScreen
 import dev.levyvix.anitupi.ui.screens.MangaDetailScreen
 import dev.levyvix.anitupi.ui.screens.MangaReaderScreen
 import dev.levyvix.anitupi.ui.screens.MangaScreen
+import dev.levyvix.anitupi.ui.screens.NotificationsScreen
 import dev.levyvix.anitupi.ui.screens.PlayerScreen
 import dev.levyvix.anitupi.ui.screens.SearchScreen
 import dev.levyvix.anitupi.ui.screens.SettingsScreen
@@ -225,6 +227,7 @@ private fun AniTupiAppUi(container: AppContainer) {
                             onOpenManga = { navController.navigate("manga") },
                             onOpenHistory = { navController.navigate("history") },
                             onOpenProfile = { selectTab("library") },
+                            onOpenNotifications = { navController.navigate("notifications") },
                             onOpenSettings = { navController.navigate("settings") },
                         )
                     }
@@ -292,6 +295,17 @@ private fun AniTupiAppUi(container: AppContainer) {
                                     ),
                                 )
                             },
+                        )
+                    }
+                }
+
+                composable("notifications") {
+                    val vm: NotificationsViewModel = viewModel(factory = vmFactory { NotificationsViewModel(container) })
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        NotificationsScreen(
+                            viewModel = vm,
+                            onBack = { navController.popBackStack() },
+                            onOpenAnime = { id -> navController.navigate("anime/$id") },
                         )
                     }
                 }
