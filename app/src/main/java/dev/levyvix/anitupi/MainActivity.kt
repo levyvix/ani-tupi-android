@@ -163,7 +163,11 @@ private fun AniTupiAppUi(
     LaunchedEffect(pendingAnimeId) {
         val id = pendingAnimeId ?: return@LaunchedEffect
         pendingAnimeRequests.value = null
-        navController.navigate("anime/$id")
+        // Sempre abre os detalhes do anime (sem episódio automático) e limpa o player do caminho.
+        navController.navigate("anime/$id") {
+            popUpTo(navController.graph.findStartDestination().id)
+            launchSingleTop = true
+        }
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route.orEmpty()
