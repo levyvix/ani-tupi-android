@@ -10,7 +10,11 @@ import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -60,6 +64,9 @@ object Downloads {
     @Volatile
     private var maxParallel = DownloadRules.DEFAULT_MAX_PARALLEL
 
+    @Volatile
+    private var autoBackup = false
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val restoredIds: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
 
@@ -101,9 +108,11 @@ object Downloads {
                 ) {
                     if (download.state == Download.STATE_COMPLETED) {
                         onCompleted?.invoke(download.request)
-                        val keys = DownloadKeyStore.keys(app, download.request.id)
-                        scope.launch {
-                            DownloadBackup.backup(app, cache, download, keys)
+                        if (autoBackup) {
+                            val keys = DownloadKeyStore.keys(app, download.request.id)
+                            scope.launch {
+                                DownloadBackup.backup(app, cache, download, keys)
+                            }
                         }
                     }
                 }
@@ -141,7 +150,7 @@ object Downloads {
                     restoredIds.add(request.id)
                     onRestored?.invoke(request)
                 }
-            } else {
+            } else if (autoBackup) {
                 DownloadBackup.backupExistingIfMissing(app, cache, existing)
             }
         }
@@ -167,9 +176,11 @@ object Downloads {
         context: Context,
         wifiOnly: Boolean,
         maxParallel: Int,
+        autoBackup: Boolean = false,
     ) {
         this.wifiOnly = wifiOnly
         this.maxParallel = DownloadRules.clampMaxParallel(maxParallel)
+        this.autoBackup = autoBackup
         val manager = downloadManager ?: return
         manager.setRequirements(requirementFor(wifiOnly))
         manager.setMaxParallelDownloads(this.maxParallel)
@@ -201,6 +212,68 @@ object Downloads {
         val coerced = DownloadRules.clampMaxParallel(value)
         this.maxParallel = coerced
         downloadManager?.setMaxParallelDownloads(coerced)
+    }
+
+    /** Enables or disables automatic backup export of completed downloads. */
+    @Synchronized
+    fun setAutoBackup(enabled: Boolean) {
+        this.autoBackup = enabled
+    }
+
+    /** Exports backups for completed downloads that do not have one yet. */
+    suspend fun backupCompleted(context: Context): Int {
+        val app = context.applicationContext
+        init(app)
+        val cache = simpleCache ?: return 0
+        val downloads = mutableListOf<Download>()
+        runCatching {
+            manager(app).downloadIndex.getDownloads().use { cursor ->
+                while (cursor.moveToNext()) downloads.add(cursor.download)
+            }
+        }
+        return DownloadBackup.backupMissing(app, cache, downloads)
+    }
+
+    /**
+     * Seeds the download cache with a filtered HLS master playlist under the original URL.
+     * The Media3 downloader and the player then both read this cached manifest, so only the
+     * selected variant and its audio playlists are downloaded and played offline.
+     */
+    fun writeHlsManifestCache(
+        context: Context,
+        downloadId: String,
+        url: String,
+        content: String,
+    ): Boolean {
+        val app = context.applicationContext
+        return runCatching {
+            val cache = cache(app)
+            cache.removeResource(url)
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            val upstreamFactory = DataSource.Factory { ByteArrayDataSource(bytes) }
+            val dataSource =
+                CacheDataSource
+                    .Factory()
+                    .setCache(cache)
+                    .setUpstreamDataSourceFactory(upstreamFactory)
+                    .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
+                    .createDataSourceForDownloading()
+            val spec = DataSpec.Builder().setUri(Uri.parse(url)).build()
+            try {
+                dataSource.open(spec)
+                val buffer = ByteArray(16 * 1024)
+                while (dataSource.read(buffer, 0, buffer.size) > 0) {
+                    // Read through CacheDataSource to persist the filtered manifest in the cache.
+                }
+            } finally {
+                dataSource.close()
+            }
+            DownloadKeyStore.record(app, downloadId, url)
+            true
+        }.getOrElse {
+            runCatching { cache(app).removeResource(url) }
+            false
+        }
     }
 
     /** Finds a completed download matching the anime/episode/audio so playback can use the cached media. */

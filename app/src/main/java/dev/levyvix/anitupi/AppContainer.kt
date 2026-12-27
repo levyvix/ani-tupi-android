@@ -65,6 +65,7 @@ class AppContainer(
             appContext,
             wifiOnly = settings.state.value.downloadWifiOnly,
             maxParallel = settings.state.value.maxParallelDownloads,
+            autoBackup = settings.state.value.downloadAutoBackup,
         )
         if (settings.state.value.airingAutoDownload) {
             AiringScheduler.schedule(appContext, settings.state.value.airingPollMinutes)

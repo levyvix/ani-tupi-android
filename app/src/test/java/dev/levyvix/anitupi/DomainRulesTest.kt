@@ -13,6 +13,7 @@ import dev.levyvix.anitupi.domain.AiringRules
 import dev.levyvix.anitupi.domain.AniListRules
 import dev.levyvix.anitupi.domain.AudioTrack
 import dev.levyvix.anitupi.domain.DetailRules
+import dev.levyvix.anitupi.domain.DownloadQuality
 import dev.levyvix.anitupi.domain.HistoryRules
 import dev.levyvix.anitupi.domain.PendingProgressRules
 import dev.levyvix.anitupi.domain.SearchRules
@@ -79,6 +80,13 @@ class DomainRulesTest {
         assertEquals(1.75f, SettingsRules.clampSpeed(1.75f))
         assertTrue(SettingsRules.isValidOrientation(SettingsRules.ORIENTATION_PORTRAIT))
         assertFalse(SettingsRules.isValidOrientation("diagonal"))
+    }
+
+    @Test
+    fun keepsAutoBackupDisabledByDefault() {
+        val settings = AppSettings()
+        assertFalse(settings.downloadAutoBackup)
+        assertEquals(DownloadQuality.DEFAULT, DownloadQuality.normalize(settings.downloadQuality))
     }
 
     @Test

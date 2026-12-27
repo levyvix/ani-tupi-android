@@ -24,6 +24,7 @@ import dev.levyvix.anitupi.domain.BrowseFilters
 import dev.levyvix.anitupi.domain.BrowsePaging
 import dev.levyvix.anitupi.domain.BrowsePreset
 import dev.levyvix.anitupi.domain.BrowseSort
+import dev.levyvix.anitupi.domain.DownloadQuality
 import dev.levyvix.anitupi.domain.DownloadRow
 import dev.levyvix.anitupi.domain.DownloadRules
 import dev.levyvix.anitupi.domain.IntroSkip
@@ -562,6 +563,22 @@ class DownloadsViewModel(
         }
     }
 
+    fun backupCompleted() {
+        viewModelScope.launch {
+            _message.value = "Salvando backups dos downloads…"
+            val created =
+                withContext(Dispatchers.IO) {
+                    Downloads.backupCompleted(getApplication())
+                }
+            _message.value =
+                if (created > 0) {
+                    "$created download(s) exportado(s) para Downloads/ani-tupi/downloads"
+                } else {
+                    "Nenhum backup novo criado"
+                }
+        }
+    }
+
     fun toggleAutoDownload(enabled: Boolean) {
         container.settings.update { it.copy(airingAutoDownload = enabled) }
         val app = getApplication<Application>()
@@ -690,6 +707,16 @@ class SettingsViewModel(
     fun setDownloadWifiOnly(enabled: Boolean) {
         container.settings.update { it.copy(downloadWifiOnly = enabled) }
         Downloads.setWifiOnly(getApplication(), enabled)
+    }
+
+    fun setDownloadAutoBackup(enabled: Boolean) {
+        container.settings.update { it.copy(downloadAutoBackup = enabled) }
+        Downloads.setAutoBackup(enabled)
+    }
+
+    fun setDownloadQuality(value: String) {
+        val quality = DownloadQuality.normalize(value)
+        container.settings.update { it.copy(downloadQuality = quality) }
     }
 
     fun logout() {

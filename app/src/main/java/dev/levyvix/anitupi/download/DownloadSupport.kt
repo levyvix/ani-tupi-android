@@ -19,6 +19,7 @@ import dev.levyvix.anitupi.data.model.DownloadedEpisode
 import dev.levyvix.anitupi.data.net.Http
 import dev.levyvix.anitupi.domain.AudioTrack
 import dev.levyvix.anitupi.domain.DownloadRules
+import dev.levyvix.anitupi.domain.HlsRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -141,23 +142,31 @@ object DownloadActions {
                         sourceParams = sourceParams,
                     )
                 val id = DownloadRules.downloadId(animeTitle, episodeNumber, source, audio)
+                val looksHls = chosenUrl.contains("m3u8", ignoreCase = true)
+                val detectedMime =
+                    if (looksHls) {
+                        null
+                    } else {
+                        Http.detectMimeType(chosenUrl, chosenHeaders)
+                    }
+                val isHls = looksHls || Http.isHlsMime(detectedMime)
+                if (isHls) {
+                    val quality = container.settings.state.value.downloadQuality
+                    val filtered =
+                        runCatching {
+                            HlsRules.filterMasterPlaylist(Http.getText(chosenUrl, chosenHeaders), quality)
+                        }.getOrNull()
+                    if (filtered != null) {
+                        Downloads.writeHlsManifestCache(context, id, chosenUrl, filtered)
+                    }
+                }
                 val builder =
                     DownloadRequest
                         .Builder(id, chosenUrl.toUri())
                         .setData(Http.json.encodeToString(DownloadMeta.serializer(), meta).toByteArray())
-                if (chosenUrl.contains(".m3u8") || chosenUrl.contains("m3u8")) {
-                    builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                } else if (preferredPlayerUrl == null) {
-                    val mime =
-                        dev.levyvix.anitupi.data.net.Http
-                            .detectMimeType(chosenUrl, chosenHeaders)
-                    if (dev.levyvix.anitupi.data.net.Http
-                            .isHlsMime(mime)
-                    ) {
-                        builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                    } else if (mime != null && "mp4" in mime) {
-                        builder.setMimeType(MimeTypes.VIDEO_MP4)
-                    }
+                when {
+                    isHls -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    detectedMime != null && "mp4" in detectedMime -> builder.setMimeType(MimeTypes.VIDEO_MP4)
                 }
                 androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
                     context,

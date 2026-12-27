@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.levyvix.anitupi.data.update.UpdateState
+import dev.levyvix.anitupi.domain.DownloadQuality
 import dev.levyvix.anitupi.domain.IntroSkip
 import dev.levyvix.anitupi.domain.SettingsRules
 import dev.levyvix.anitupi.ui.SettingsViewModel
@@ -486,6 +487,60 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         Switch(
                             checked = settings.downloadWifiOnly,
                             onCheckedChange = viewModel::setDownloadWifiOnly,
+                            colors =
+                                SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.accent,
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Column {
+                        Text("Qualidade dos downloads HLS", style = MaterialTheme.typography.titleMedium, color = colors.text)
+                        Text(
+                            "Baixa só uma resolução em fontes HLS com várias qualidades. MP4 mantém o arquivo da fonte.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textWeak,
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DownloadQuality.OPTIONS.forEach { option ->
+                                val active = DownloadQuality.normalize(settings.downloadQuality) == option
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(Dimens.smallRadius))
+                                        .background(if (active) colors.accent else colors.surfaceRaised)
+                                        .border(
+                                            1.dp,
+                                            if (active) colors.accent else colors.border,
+                                            RoundedCornerShape(Dimens.smallRadius),
+                                        ).clickable { viewModel.setDownloadQuality(option) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        DownloadQuality.label(option),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) colors.onAccent else colors.textWeak,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Backup automático dos downloads", style = MaterialTheme.typography.titleMedium, color = colors.text)
+                            Text(
+                                "Copia cada episódio concluído para Downloads/ani-tupi/downloads. Ocupa o dobro do espaço e vem desligado por padrão.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textWeak,
+                            )
+                        }
+                        Switch(
+                            checked = settings.downloadAutoBackup,
+                            onCheckedChange = viewModel::setDownloadAutoBackup,
                             colors =
                                 SwitchDefaults.colors(
                                     checkedThumbColor = colors.onAccent,
