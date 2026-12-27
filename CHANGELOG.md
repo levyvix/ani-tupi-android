@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/levyvix/ani-tupi-android/compare/v0.13.1...v0.14.0) (2026-12-27)
+
+
+### Features
+
+* adiciona qualidade HLS e controle de backups de downloads ([#69](https://github.com/levyvix/ani-tupi-android/issues/69)) ([2cbb959](https://github.com/levyvix/ani-tupi-android/commit/2cbb959e4d1c9a45aee894bde6ef6a5696f6629a))
+
+
+### Bug Fixes
+
+* agrupa e limpa itens de continuar assistindo ([#70](https://github.com/levyvix/ani-tupi-android/issues/70)) ([7af2f22](https://github.com/levyvix/ani-tupi-android/commit/7af2f228dcb04464b448c6dbe1fd0f6b6460f517))
+* não exibe próximo sem episódio disponível nas fontes ([#66](https://github.com/levyvix/ani-tupi-android/issues/66)) ([a7f4de2](https://github.com/levyvix/ani-tupi-android/commit/a7f4de2879f714c3b579306c4e24fa16063df32f))
+* reconhece temporadas em algarismos romanos na busca ([#68](https://github.com/levyvix/ani-tupi-android/issues/68)) ([c69ec38](https://github.com/levyvix/ani-tupi-android/commit/c69ec38429641ea004d59c33a93c135faafd8684))
+
 ## [0.13.1](https://github.com/levyvix/ani-tupi-android/compare/v0.13.0...v0.13.1) (2026-12-22)
 
 
