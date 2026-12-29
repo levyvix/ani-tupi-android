@@ -29,10 +29,10 @@ Limitações conhecidas do port:
 
 ## Stack
 
-- Kotlin 2.4 · Jetpack Compose (BOM 2026.11) · Material 3 · Navigation Compose
-- OkHttp 5 · kotlinx.serialization · Jsoup · Coil 3
-- Media3 1.11 (ExoPlayer, HLS, download offline)
-- WorkManager (monitor de lançamentos) · DataStore/SharedPreferences + JSON
+- Kotlin 2.4.21 (AGP 9.4.1) · Jetpack Compose (BOM 2026.11.01) · Material 3 · Navigation Compose
+- OkHttp 5.5 · kotlinx.serialization · Jsoup · Coil 3.6
+- Media3 1.11.1 (ExoPlayer, HLS, download offline)
+- WorkManager 2.12 (monitor de lançamentos) · DataStore/SharedPreferences + JSON
 
 ## Estrutura
 
@@ -45,30 +45,56 @@ app/src/main/java/dev/levyvix/anitupi/
   download/                # Media3 DownloadManager, DownloadService, downloader com headers
   data/anilist/            # cliente GraphQL e modelos do AniList
   data/manga/              # cliente, modelos e formatação do MangaDex
-  data/plugins/            # contrato ScraperPlugin, PluginKit, BloggerResolver e 11 plugins
+  data/plugins/            # contrato ScraperPlugin, PluginKit, PluginCatalog e 11 plugins
   data/repo/               # repositórios locais (histórico, ajustes, auth, airing, downloads, mangás)
+  data/update/             # checagem e instalação de updates do GitHub (UpdateManager)
   playback/                # sessão de reprodução, progresso, timer de sono e política de rastreamento
   ui/                      # ViewModels, telas Compose e tema
-app/src/test/              # testes unitários da lógica pura
-scripts/                   # setup do ambiente e emulador
+app/src/test/              # testes unitários JVM da lógica pura (não exigem emulador)
+scripts/                   # setup-env, check, gradlew, build-install, AVD oficial e redroid
 ```
 
 ## Ambiente de desenvolvimento
 
-O ambiente já foi preparado nesta máquina:
+Tutorial completo de instalação de ferramentas em máquina nova: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- JDK 17 (Temurin): `~/.local/share/jdk/jdk-17.0.21.1+2`
-- Android SDK: `~/Android/Sdk` (platform 37.1, build-tools 37, platform-tools)
-- Emulador: AVD `AniTupi` (Android 16 / API 36, Google APIs, x86_64)
+Para montar JDK, SDK e AVD do zero sem `sudo`, rode `./scripts/setup-env.sh`. Ele baixa em
+`~/Android/Sdk` e `~/.local/share/jdk/`:
 
-Para reabrir o emulador e o app:
+- JDK 17 Temurin (`~/.local/share/jdk/jdk-17.0.21.1+2`);
+- `cmdline-tools`, `platform-tools` (`adb`), `emulator`;
+- `platforms;android-37.1` e `platforms;android-36` (compileSdk 37.1, minSdk 26, targetSdk 36);
+- `build-tools;37.0.0` e `build-tools;36.0.0`;
+- imagem `system-images;android-36;google_apis;x86_64` e cria o AVD `AniTupi`.
+
+Depois defina `JAVA_HOME` e `ANDROID_HOME` (ou use `./scripts/gradlew.sh`, que já localiza esse
+JDK e SDK automaticamente quando as variáveis não estão definidas). Para o emulador oficial:
 
 ```bash
-./scripts/run-emulator.sh          # inicia o AVD e espera o boot
-./scripts/build-install.sh         # compila o APK debug, instala e abre o app
+./scripts/run-emulator.sh          # sobe o AVD AniTupi (3072 MB, 3 cores, sem snapshot) e espera o boot
+./scripts/build-install.sh         # instala preview assinado com a chave local (ou debug) e abre o app
+adb exec-out screencap -p > shot.png
 ```
 
-Se o ambiente for recriado do zero, `./scripts/setup-env.sh` baixa JDK, SDK, emulador e a imagem do sistema em `~/Android/Sdk`.
+Outro AVD pode ser passado via `AVD=NomeDoAvd ./scripts/run-emulator.sh`. Detalhes da chave
+local de preview estão em `CONTRIBUTING.md`.
+
+### Redroid via Docker (opcional para smoke tests)
+
+O repositório também tem scripts para um container redroid leve (Android 16 / API 36, Docker sem
+QEMU/KVM, ~1–1,4 GB de RAM contra ~2,7 GB do QEMU, boot em ~35–38 s). Serve para iterar rápido
+em telas Compose, busca incremental, ficha e fontes:
+
+```bash
+./scripts/run-redroid.sh                            # sobe o container e espera boot (localhost:15555)
+ANDROID_SERIAL=localhost:15555 ./scripts/build-install.sh
+./scripts/stop-redroid.sh                           # para limpo e preserva /var/tmp/redroid-anitupi-data
+```
+
+Exige preparo prévio da imagem local `anitupi-redroid-local:16` e Docker — passo a passo em
+`CONTRIBUTING.md` e limitações em `AGENTS.md`. **Não substitui o AVD oficial para player, login
+AniList ou aprovação antes de PR**, e não deve rodar junto do `run-emulator.sh`. Tinydroid e
+Waydroid também foram avaliados e não fazem parte do fluxo recomendado.
 
 ## Build e testes
 
@@ -80,9 +106,10 @@ export ANDROID_HOME=$HOME/Android/Sdk
 ./gradlew :app:lintDebug
 ```
 
-Ou rode tudo de uma vez com `./scripts/check.sh` (ktlint, testes, Android Lint e APK debug).
+Os testes unitários são JVM puros e não precisam de emulador. Para rodar a mesma verificação do
+CI de uma vez (`ktlintCheck`, testes, `lintDebug` e `assembleDebug`), use `./scripts/check.sh`.
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Login AniList
 
@@ -94,6 +121,8 @@ O WebView interno captura o `access_token` do redirecionamento da página de pin
 GPL-3.0, em linha com o projeto ani-tupi original.
 
 ## Fluxo de contribuição
+
+Tutorial completo de instalação de ferramentas e preparação do ambiente: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Mudanças entram por **pull request** para `main`:
 
@@ -110,9 +139,9 @@ O versionamento é feito pelo **[release-please](https://github.com/googleapis/r
 
 1. Cada PR mesclada atualiza/abre uma PR de release (`chore(main): release X.Y.Z`) que agrega as mudanças no `CHANGELOG.md` e atualiza o arquivo `VERSION`.
 2. O número da versão segue SemVer: `feat:` sobe minor, `fix:` sobe patch, `BREAKING CHANGE` sobe major (ex.: após `feat` a partir de `0.1.0` → `0.2.0`).
-3. Ao fazer merge da PR de release, o workflow **Release** cria a tag e o GitHub Release `vX.Y.Z` com as notas agrupadas por PR (Features, Bug Fixes, etc.), compila o APK release assinado com `versionName` = `X.Y.Z` e anexa o APK à release.
+3. Ao fazer merge da PR de release, o workflow **Release** cria a tag e o GitHub Release `vX.Y.Z` (com `v`, sem sufixo `-build.N`) com as notas agrupadas por PR (Features, Bug Fixes, etc.), compila o APK release assinado com `versionName` = `X.Y.Z` e anexa `ani-tupi-android-vX.Y.Z.apk` à release. O `versionCode` é calculado como `major * 10000 + minor * 100 + patch` (ex.: `0.15.0` → `1500`).
 
-O app instalado usa o mesmo esquema: **Ajustes → Atualizações** consulta a última release, compara pela versão SemVer e baixa/instala o APK novo preservando a conta AniList, o histórico e os downloads. O arquivo `VERSION` continua servindo de versão padrão para builds locais (`./scripts/gradlew.sh :app:assembleDebug`).
+O app instalado usa o mesmo esquema: **Ajustes → Atualizações** consulta `releases/latest` do GitHub, pega o asset `.apk` da release e compara a tag via a regra pura `domain/UpdateRules.kt` (`isNewer`, que também tolera o formato legado `vX.Y.Z-build.N`), baixando e instalando por cima preservando a conta AniList, o histórico e os downloads. Builds locais usam `VERSION` e a mesma fórmula de `versionCode` (ou `APP_VERSION_NAME`/`APP_VERSION_CODE` quando definidos), e o preview assinado com a chave local usa a mesma assinatura do release oficial — por isso atualiza por cima preservando dados.
 
 O APK também fica disponível como artefato do workflow.
 
