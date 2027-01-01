@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.model.SearchHit
-import dev.levyvix.anitupi.domain.AniListRules
 import dev.levyvix.anitupi.domain.SearchFilter
 import dev.levyvix.anitupi.ui.SearchViewModel
 import dev.levyvix.anitupi.ui.components.CoverImage
@@ -87,7 +86,7 @@ fun SearchScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Buscar", subtitle = "Todas as fontes e o catálogo do AniList de uma vez.")
+            ScreenTitle("Buscar")
             Spacer(Modifier.height(14.dp))
         }
         item {
@@ -101,7 +100,7 @@ fun SearchScreen(
                     Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                         if (state.query.isEmpty()) {
                             Text(
-                                "Ex.: Frieren, Dandadan, One Piece…",
+                                "Buscar anime…",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.textTertiary,
                             )
@@ -229,17 +228,12 @@ fun SearchScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    "A busca consulta todas as fontes habilitadas em paralelo e também o AniList para metadados, capas e sinopse.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textTertiary,
-                )
             }
         } else if (state.pluginResults.isEmpty() &&
             state.anilistResults.isEmpty() &&
             (state.loading || !state.pluginsDone || state.anilistLoading)
         ) {
-            item { LoadingState(label = "Procurando em todas as fontes…") }
+            item { LoadingState() }
         } else {
             item {
                 Row(
@@ -263,20 +257,14 @@ fun SearchScreen(
                     )
                 }
                 if (tab == 0 && state.pluginResults.isNotEmpty() && !state.pluginsDone) {
-                    Row(
+                    Box(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
                             color = colors.accent,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            "Buscando em mais fontes… os resultados aparecem assim que cada uma responde",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
                         )
                     }
                 }
@@ -301,15 +289,6 @@ fun SearchScreen(
                             )
                         }
                     }
-                    if (activeSource != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "${filteredResults.size} de ${state.pluginResults.size} resultados em " +
-                                (pluginNames[activeSource] ?: activeSource),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
-                        )
-                    }
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -317,12 +296,11 @@ fun SearchScreen(
                 if (state.pluginResults.isEmpty()) {
                     item {
                         if (!state.pluginsDone) {
-                            LoadingState(label = "Procurando nas fontes…")
+                            LoadingState()
                         } else {
                             EmptyState(
                                 icon = Icons.Rounded.Search,
                                 title = "Nenhuma fonte retornou resultados",
-                                description = "Tente o título em romaji ou em inglês, ou verifique as fontes habilitadas em Ajustes.",
                             )
                         }
                     }
@@ -331,7 +309,6 @@ fun SearchScreen(
                         EmptyState(
                             icon = Icons.Rounded.Search,
                             title = "Nenhum resultado nesta fonte",
-                            description = "Escolha outra fonte ou toque em Todas para ver todos os resultados.",
                         )
                     }
                 }
@@ -343,12 +320,11 @@ fun SearchScreen(
                 if (state.anilistResults.isEmpty()) {
                     item {
                         if (state.anilistLoading) {
-                            LoadingState(label = "Buscando no AniList…")
+                            LoadingState()
                         } else {
                             EmptyState(
                                 icon = Icons.Rounded.Search,
                                 title = "Nada no AniList",
-                                description = state.error ?: "Nenhum anime do catálogo corresponde a essa busca.",
                             )
                         }
                     }
@@ -471,19 +447,8 @@ private fun AniListResultRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    listOfNotNull(
-                        media.format,
-                        media.seasonYear?.toString(),
-                        media.averageScore?.let { "$it%" },
-                        media.status?.let { AniListRules.statusLabel(it) },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textWeak,
-                )
                 if (!media.genres.isNullOrEmpty()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         media.genres.take(3).forEach { genre ->
                             Pill(genre)

@@ -66,33 +66,9 @@ fun HistoryScreen(
                 Spacer(Modifier.width(4.dp))
                 ScreenTitle(
                     title = "Histórico",
-                    subtitle = "Seus animes assistidos ficam salvos só neste aparelho.",
                     modifier = Modifier.weight(1f),
                 )
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-
-        if (history.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.History,
-                    title = "Nenhum anime no histórico",
-                    description = "Os episódios que você assistir aparecem aqui para continuar de onde parou.",
-                )
-            }
-        } else {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        HistorySummary.countLabel(history.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textWeak,
-                        modifier = Modifier.weight(1f),
-                    )
+                if (history.isNotEmpty()) {
                     TextButton(onClick = { showClearDialog = true }) {
                         Text(
                             "Limpar tudo",
@@ -102,6 +78,17 @@ fun HistoryScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        if (history.isEmpty()) {
+            item {
+                EmptyState(
+                    icon = Icons.Rounded.History,
+                    title = "Nenhum anime no histórico",
+                )
+            }
+        } else {
             items(history, key = { it.key }) { entry ->
                 HistoryCard(
                     entry = entry,
@@ -120,7 +107,7 @@ fun HistoryScreen(
             title = { Text("Limpar histórico", color = colors.text) },
             text = {
                 Text(
-                    "Isso remove todos os animes e o progresso salvo neste aparelho. Não dá para desfazer.",
+                    "Não dá para desfazer.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textWeak,
                 )

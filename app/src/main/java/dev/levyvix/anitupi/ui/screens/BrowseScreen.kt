@@ -2,6 +2,7 @@ package dev.levyvix.anitupi.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -128,7 +129,6 @@ fun BrowseScreen(
                 Spacer(Modifier.width(4.dp))
                 ScreenTitle(
                     title = "Explorar",
-                    subtitle = "Catálogo do AniList por temporada, ano e mais.",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -181,15 +181,9 @@ fun BrowseScreen(
                         trailingIcon = down,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (state.loading) "Carregando…" else resultCountLabel(state.items.size, state.hasNext),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textWeak,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.filters.hasActiveFilters) {
+                if (state.filters.hasActiveFilters) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text(
                             "Limpar filtros",
                             style = MaterialTheme.typography.labelLarge,
@@ -207,7 +201,7 @@ fun BrowseScreen(
         when {
             state.loading -> {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    LoadingState(label = "Carregando catálogo do AniList…")
+                    LoadingState()
                 }
             }
             state.error != null && state.items.isEmpty() -> {
@@ -223,7 +217,6 @@ fun BrowseScreen(
                     EmptyState(
                         icon = Icons.Rounded.Explore,
                         title = "Nenhum anime com esses filtros",
-                        description = "Tente mudar a temporada, o ano ou o formato selecionado.",
                         action =
                             if (state.filters.hasActiveFilters) {
                                 { SecondaryButton("Limpar filtros", viewModel::clearFilters) }
@@ -240,21 +233,14 @@ fun BrowseScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     when {
                         state.loadingMore -> {
-                            Row(
+                            Box(
                                 Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
+                                contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(
                                     color = colors.accent,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Carregando mais…",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textWeak,
                                 )
                             }
                         }
@@ -272,15 +258,6 @@ fun BrowseScreen(
                                 Spacer(Modifier.height(8.dp))
                                 SecondaryButton("Tentar de novo", viewModel::retry)
                             }
-                        }
-                        !state.hasNext -> {
-                            Text(
-                                "Você chegou ao fim dos resultados.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textTertiary,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                textAlign = TextAlign.Center,
-                            )
                         }
                     }
                 }
@@ -329,14 +306,6 @@ fun BrowseScreen(
     }
 }
 
-private fun resultCountLabel(
-    count: Int,
-    hasNext: Boolean,
-): String {
-    val base = if (count == 1) "1 anime" else "$count animes"
-    return if (hasNext) "$base+" else base
-}
-
 @Composable
 private fun BrowseGridTile(
     media: AlMedia,
@@ -351,18 +320,6 @@ private fun BrowseGridTile(
             style = MaterialTheme.typography.titleSmall,
             color = colors.text,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            listOfNotNull(
-                media.format,
-                media.seasonYear?.toString(),
-                media.averageScore?.let { "$it%" },
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textTertiary,
-            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

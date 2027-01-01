@@ -54,12 +54,7 @@ fun MangaReaderScreen(
         }
     }
     val indicator =
-        when {
-            state.loading -> "Carregando páginas…"
-            state.error != null -> "Falha ao carregar"
-            pages.isNotEmpty() -> "Página $currentPage de ${pages.size}"
-            else -> "Nenhuma página"
-        }
+        if (pages.isNotEmpty()) "Página $currentPage de ${pages.size}" else null
 
     Box(Modifier.fillMaxSize().background(colors.canvas)) {
         Column(Modifier.fillMaxSize()) {
@@ -71,23 +66,19 @@ fun MangaReaderScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar", tint = colors.text)
                 }
                 Spacer(Modifier.width(4.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Leitor de mangá",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
-                    )
+                if (indicator != null) {
                     Text(
                         indicator,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textWeak,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
             when {
                 state.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LoadingState(label = "Carregando páginas…")
+                        LoadingState()
                     }
                 }
                 state.error != null -> {
@@ -102,7 +93,6 @@ fun MangaReaderScreen(
                     EmptyState(
                         icon = Icons.AutoMirrored.Rounded.MenuBook,
                         title = "Nenhuma página encontrada",
-                        description = "Este capítulo não tem páginas disponíveis no MangaDex.",
                     )
                 }
                 else -> {

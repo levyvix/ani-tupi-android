@@ -83,7 +83,6 @@ fun MangaScreen(
                 Spacer(Modifier.width(4.dp))
                 ScreenTitle(
                     title = "Mangás",
-                    subtitle = "Leia capítulos online pelo MangaDex",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -147,7 +146,7 @@ fun MangaScreen(
             item { SectionHeader(title = "Populares") }
             when {
                 state.loading -> {
-                    item { LoadingState(label = "Carregando mangás populares…") }
+                    item { LoadingState() }
                 }
                 state.error != null && state.popular.isEmpty() -> {
                     item {
@@ -162,7 +161,6 @@ fun MangaScreen(
                         EmptyState(
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
                             title = "Nenhum mangá popular encontrado",
-                            description = "O MangaDex não retornou mangás com capítulos em português agora. Tente de novo mais tarde.",
                         )
                     }
                 }
@@ -174,7 +172,7 @@ fun MangaScreen(
                 }
             }
         } else if (state.searching) {
-            item { LoadingState(label = "Buscando mangás…") }
+            item { LoadingState() }
         } else if (state.searchError != null) {
             item {
                 ErrorState(
@@ -187,7 +185,6 @@ fun MangaScreen(
                 EmptyState(
                     icon = Icons.Rounded.Search,
                     title = "Nenhum mangá encontrado",
-                    description = "Tente outro título, o nome em inglês ou verifique se há capítulos em português.",
                 )
             }
         } else {
@@ -213,7 +210,6 @@ private fun MangaPosterRow(
             PosterTile(
                 title = manga.title,
                 cover = manga.coverUrl,
-                subtitle = MangaFormat.statusLabel(manga.status),
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenManga(manga.id) },
             )
