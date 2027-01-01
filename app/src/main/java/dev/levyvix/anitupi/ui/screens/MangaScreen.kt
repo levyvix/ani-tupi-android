@@ -210,6 +210,7 @@ private fun MangaPosterRow(
             PosterTile(
                 title = manga.title,
                 cover = manga.coverUrl,
+                subtitle = manga.englishTitle ?: MangaFormat.statusLabel(manga.status),
                 modifier = Modifier.weight(1f),
                 onClick = { onOpenManga(manga.id) },
             )
@@ -245,6 +246,16 @@ private fun MangaHistoryRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (entry.englishTitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        entry.englishTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     MangaFormat.chapterLabel(entry.chapterNumber, entry.chapterTitle),

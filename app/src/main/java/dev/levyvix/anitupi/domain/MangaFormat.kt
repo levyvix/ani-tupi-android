@@ -3,7 +3,7 @@ package dev.levyvix.anitupi.domain
 /** Pure formatting and URL helpers shared by the MangaDex client and the UI. */
 object MangaFormat {
     private const val COVER_BASE = "https://uploads.mangadex.org/covers"
-    private val languagePriority = listOf("pt-br", "pt", "en", "ja-ro", "ja")
+    val languagePriority = listOf("pt-br", "pt", "en", "ja-ro", "ja")
 
     fun extractTitle(
         title: Map<String, String>,
@@ -22,6 +22,14 @@ object MangaFormat {
         }
         return "Mangá sem título"
     }
+
+    fun extractEnglishTitle(
+        title: Map<String, String>,
+        altTitles: List<Map<String, String>> = emptyList(),
+    ): String? =
+        (listOf(title) + altTitles).firstNotNullOfOrNull { map ->
+            map["en"]?.trim()?.takeIf { it.isNotEmpty() }
+        }
 
     fun localized(map: Map<String, String>): String? {
         for (language in languagePriority) {

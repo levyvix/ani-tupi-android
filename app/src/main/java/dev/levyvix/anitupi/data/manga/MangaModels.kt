@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 data class MangaSummary(
     val id: String,
     val title: String,
+    val englishTitle: String? = null,
     val coverUrl: String? = null,
     val description: String? = null,
     val status: String? = null,
@@ -34,6 +35,7 @@ data class MangaPages(
 data class MangaHistoryEntry(
     val mangaId: String,
     val title: String,
+    val englishTitle: String? = null,
     val coverUrl: String? = null,
     val chapterId: String,
     val chapterNumber: String? = null,

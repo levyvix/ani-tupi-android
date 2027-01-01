@@ -117,9 +117,15 @@ class MangaClient {
                 attrs.tags.mapNotNull { tag ->
                     tag.attributes?.name?.let { MangaFormat.localized(it) }
                 }
+            val title = MangaFormat.extractTitle(attrs.title, attrs.altTitles)
+            val englishTitle =
+                MangaFormat
+                    .extractEnglishTitle(attrs.title, attrs.altTitles)
+                    ?.takeIf { !it.equals(title, ignoreCase = true) }
             return MangaSummary(
                 id = mangaId,
-                title = MangaFormat.extractTitle(attrs.title, attrs.altTitles),
+                title = title,
+                englishTitle = englishTitle,
                 coverUrl = cover,
                 description = MangaFormat.extractDescription(attrs.description),
                 status = attrs.status?.trim()?.takeIf { it.isNotEmpty() },
