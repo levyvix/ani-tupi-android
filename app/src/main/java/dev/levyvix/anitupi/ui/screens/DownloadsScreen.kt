@@ -132,7 +132,7 @@ fun DownloadsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Downloads", subtitle = "Assista offline e acompanhe episódios em lançamento.")
+            ScreenTitle("Downloads")
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
@@ -159,9 +159,6 @@ fun DownloadsScreen(
                     EmptyState(
                         icon = Icons.Rounded.CloudDownload,
                         title = "Nada baixado ainda",
-                        description =
-                            "Abra um anime, escolha uma fonte e toque em Baixar " +
-                                "(ou no ícone de download de um episódio) para assistir offline.",
                     )
                     Spacer(Modifier.height(14.dp))
                     SecondaryButton(
@@ -176,13 +173,6 @@ fun DownloadsScreen(
                             restoreLauncher.launch(initial)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Para guardar uma cópia dos episódios, use \"Salvar backups\" na lista de downloads. " +
-                            "Depois de reinstalar, toque acima e selecione Downloads/ani-tupi/downloads para restaurar sem baixar de novo.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textTertiary,
                     )
                 }
             }
@@ -207,7 +197,6 @@ fun DownloadsScreen(
                     val groupKey = "a:${group.key}"
                     DownloadGroupCard(
                         group = group,
-                        subtitle = activeGroupSubtitle(group),
                         expanded = expandedGroups.contains(groupKey),
                         onToggle = { toggleGroup(groupKey) },
                     ) { row ->
@@ -225,7 +214,6 @@ fun DownloadsScreen(
                     val groupKey = "f:${group.key}"
                     DownloadGroupCard(
                         group = group,
-                        subtitle = failedGroupSubtitle(group),
                         expanded = expandedGroups.contains(groupKey),
                         onToggle = { toggleGroup(groupKey) },
                     ) { row ->
@@ -266,7 +254,6 @@ fun DownloadsScreen(
                     val groupKey = "c:${group.key}"
                     DownloadGroupCard(
                         group = group,
-                        subtitle = episodeCountLabel(group.rows.size),
                         expanded = expandedGroups.contains(groupKey),
                         onToggle = { toggleGroup(groupKey) },
                     ) { row ->
@@ -284,19 +271,12 @@ fun DownloadsScreen(
                 HairlineCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Monitor de lançamentos",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.text,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    "Verifica sua lista \"Assistindo\" do AniList e baixa episódios já exibidos que você ainda não viu.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textWeak,
-                                )
-                            }
+                            Text(
+                                "Monitor de lançamentos",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
+                            )
                             Spacer(Modifier.width(10.dp))
                             Switch(
                                 checked = settings.airingAutoDownload,
@@ -337,14 +317,12 @@ fun DownloadsScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Notificar ao baixar", style = MaterialTheme.typography.titleSmall, color = colors.text)
-                                Text(
-                                    "Avisa quando novos episódios entrarem na fila",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textTertiary,
-                                )
-                            }
+                            Text(
+                                "Notificar ao baixar",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
+                            )
                             Switch(
                                 checked = settings.airingNotifications,
                                 onCheckedChange = viewModel::setNotifications,
@@ -373,12 +351,6 @@ fun DownloadsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.text,
                             )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "O monitor usa a sua lista \"Assistindo\" para saber quais animes acompanhar e qual foi o último episódio assistido.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textWeak,
-                            )
                             Spacer(Modifier.height(12.dp))
                             SecondaryButton("Ir para a Biblioteca", onClick = onOpenLibrary, modifier = Modifier.fillMaxWidth())
                         }
@@ -393,9 +365,6 @@ fun DownloadsScreen(
                         EmptyState(
                             icon = Icons.Rounded.CloudDownload,
                             title = "Nenhum anime em lançamento",
-                            description =
-                                "Quando você estiver assistindo um anime que ainda está saindo, " +
-                                    "ele aparece aqui com o próximo episódio e a fonte monitorada.",
                         )
                     }
                 }
@@ -443,14 +412,6 @@ fun DownloadsScreen(
                                     if (binding != null && binding.source.isNotBlank()) {
                                         Pill(pluginNames[binding.source] ?: binding.source)
                                     }
-                                }
-                                if (binding == null) {
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(
-                                        "Abra o anime e toque em Monitorar para escolher a fonte.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textTertiary,
-                                    )
                                 }
                             }
                             if (binding != null) {
@@ -510,26 +471,6 @@ private fun DownloadsTab(
     }
 }
 
-private fun episodeCountLabel(count: Int): String = if (count == 1) "1 episódio" else "$count episódios"
-
-private fun activeGroupSubtitle(group: DownloadGroup): String {
-    val counts = group.rows.groupingBy { it.state }.eachCount()
-    val parts =
-        buildList {
-            counts[Downloads.STATE_DOWNLOADING]?.let { add("$it baixando") }
-            counts[Downloads.STATE_QUEUED]?.let { add("$it na fila") }
-            counts[Downloads.STATE_STOPPED]?.let { add(if (it == 1) "pausado" else "$it pausados") }
-            counts[Downloads.STATE_RESTARTING]?.let { add("$it reiniciando") }
-        }
-    val base = episodeCountLabel(group.rows.size)
-    return if (parts.isEmpty()) base else "$base · ${parts.joinToString(" · ")}"
-}
-
-private fun failedGroupSubtitle(group: DownloadGroup): String {
-    val count = group.rows.size
-    return "${episodeCountLabel(count)} · ${if (count == 1) "falhou" else "falharam"}"
-}
-
 private fun downloadStateLabel(
     state: Int,
     percent: Int,
@@ -546,7 +487,6 @@ private fun downloadStateLabel(
 @Composable
 private fun DownloadGroupCard(
     group: DownloadGroup,
-    subtitle: String,
     expanded: Boolean,
     onToggle: () -> Unit,
     rowContent: @Composable (DownloadRow) -> Unit,
@@ -560,21 +500,14 @@ private fun DownloadGroupCard(
             ) {
                 CoverImage(url = group.cover, modifier = Modifier.width(46.dp).height(64.dp))
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        group.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textWeak,
-                    )
-                }
+                Text(
+                    group.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Recolher downloads" else "Mostrar downloads",
@@ -678,28 +611,20 @@ private fun CompletedGroupRow(
 ) {
     val colors = LocalAniColors.current
     val episodeTitle = row.meta?.episodeTitle?.takeIf { it.isNotBlank() } ?: "Episódio ${row.meta?.episodeNumber ?: "?"}"
-    val audioLabel = AudioTrack.label(row.meta?.audio)
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Pill("EP ${row.meta?.episodeNumber ?: "?"}", color = colors.onAccent, background = colors.accent, border = null)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                episodeTitle,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                audioLabel ?: "offline",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textWeak,
-            )
-        }
+        Text(
+            episodeTitle,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         IconButton(onClick = onRemove) {
             Icon(Icons.Rounded.DeleteOutline, "Remover download", tint = colors.textWeak, modifier = Modifier.size(19.dp))
         }

@@ -248,13 +248,10 @@ fun CoverImage(
 }
 
 @Composable
-fun LoadingState(
-    modifier: Modifier = Modifier,
-    label: String? = null,
-) {
+fun LoadingState(modifier: Modifier = Modifier) {
     val colors = LocalAniColors.current
     Column(
-        modifier.fillMaxWidth().padding(32.dp),
+        modifier.fillMaxWidth().padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -263,10 +260,6 @@ fun LoadingState(
             strokeWidth = 2.5.dp,
             modifier = Modifier.size(28.dp),
         )
-        if (label != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textWeak)
-        }
     }
 }
 
@@ -274,13 +267,12 @@ fun LoadingState(
 fun EmptyState(
     icon: ImageVector,
     title: String,
-    description: String,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalAniColors.current
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 40.dp),
+        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -293,15 +285,8 @@ fun EmptyState(
         ) {
             Icon(icon, null, tint = colors.textWeak, modifier = Modifier.size(26.dp))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = colors.text)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textWeak,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
         if (action != null) {
             Spacer(Modifier.height(18.dp))
             action()
@@ -337,7 +322,6 @@ fun ErrorState(
 fun ScreenTitle(
     title: String,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
 ) {
     val colors = LocalAniColors.current
     Column(modifier) {
@@ -346,10 +330,6 @@ fun ScreenTitle(
             style = MaterialTheme.typography.displaySmall,
             color = colors.text,
         )
-        if (subtitle != null) {
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textWeak)
-        }
     }
 }
 
@@ -358,7 +338,6 @@ fun PosterTile(
     title: String,
     cover: String?,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     badge: String? = null,
     onClick: () -> Unit,
 ) {
@@ -388,15 +367,6 @@ fun PosterTile(
             overflow = TextOverflow.Ellipsis,
             lineHeight = MaterialTheme.typography.titleSmall.lineHeight,
         )
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

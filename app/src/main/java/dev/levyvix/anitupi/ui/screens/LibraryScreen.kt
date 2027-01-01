@@ -132,7 +132,7 @@ fun LibraryScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Biblioteca", subtitle = "Sua lista do AniList sincronizada com o que você assiste.")
+            ScreenTitle("Biblioteca")
             Spacer(Modifier.height(16.dp))
         }
 
@@ -155,12 +155,6 @@ fun LibraryScreen(
                             "Entre com sua conta do AniList",
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.text,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Veja assistindo, planejados, concluídos e pausados; edite progresso, nota e status direto do celular. O app também atualiza seu progresso automaticamente ao assistir um episódio.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textWeak,
                         )
                         Spacer(Modifier.height(18.dp))
                         PrimaryButton(
@@ -192,14 +186,6 @@ fun LibraryScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "O app salva a sessão em Downloads/ani-tupi/ani-tupi-anilist-account.json. " +
-                                "Depois de reinstalar, use \"Restaurar conta do backup\" e escolha esse arquivo " +
-                                "se a conta não voltar sozinha.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary,
-                        )
                         if (loginError != null) {
                             Spacer(Modifier.height(10.dp))
                             Text(loginError ?: "", style = MaterialTheme.typography.bodySmall, color = colors.danger)
@@ -207,11 +193,6 @@ fun LibraryScreen(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(
-                    "A entrada é opcional: você pode buscar, assistir e baixar sem conta. O login libera metadados extras, sua lista e sincronização de progresso.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textTertiary,
-                )
             }
         } else {
             item {
@@ -244,11 +225,6 @@ fun LibraryScreen(
                                     token?.userName ?: viewer?.name ?: "AniList",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = colors.text,
-                                )
-                                Text(
-                                    "Conectado ao AniList",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.teal,
                                 )
                             }
                             IconButton(onClick = viewModel::refresh) {
@@ -312,7 +288,7 @@ fun LibraryScreen(
             }
 
             if (loading && lists.values.all { it.isEmpty() }) {
-                item { LoadingState(label = "Carregando sua lista…") }
+                item { LoadingState() }
             } else if (error != null && lists.values.all { it.isEmpty() }) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -337,13 +313,6 @@ fun LibraryScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.text,
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Abra um anime pela busca ou pela tela inicial para adicioná-lo à sua lista.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textWeak,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                )
                             }
                         }
                     }
@@ -367,9 +336,6 @@ fun LibraryScreen(
                     selected == AlStatus.PLANNING -> {
                         val sections = LibraryRules.plannedSections(entries)
                         item { SectionHeader("Já lançados · ${sections.released.size}") }
-                        if (sections.released.isEmpty()) {
-                            item { PlannedSectionEmpty("Nenhum anime já lançado por aqui.") }
-                        }
                         items(sections.released, key = { "released-${it.id}" }) { entry ->
                             LibraryEntryItem(
                                 entry = entry,
@@ -378,9 +344,6 @@ fun LibraryScreen(
                             )
                         }
                         item { SectionHeader("Em breve · ${sections.upcoming.size}") }
-                        if (sections.upcoming.isEmpty()) {
-                            item { PlannedSectionEmpty("Nenhum anime em breve por aqui.") }
-                        }
                         items(sections.upcoming, key = { "upcoming-${it.id}" }) { entry ->
                             LibraryEntryItem(
                                 entry = entry,
@@ -411,12 +374,6 @@ fun LibraryScreen(
             title = { Text("Token do AniList", color = colors.text) },
             text = {
                 Column {
-                    Text(
-                        "Cole o token (ou a URL inteira) copiado da página de autorização do AniList.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textWeak,
-                    )
-                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = tokenText,
                         onValueChange = { tokenText = it },
@@ -559,17 +516,6 @@ private fun ProfileStat(
 }
 
 @Composable
-private fun PlannedSectionEmpty(message: String) {
-    val colors = LocalAniColors.current
-    Text(
-        message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = colors.textWeak,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
-    )
-}
-
-@Composable
 private fun LibraryEntryItem(
     entry: AlListEntry,
     onClick: () -> Unit,
@@ -614,15 +560,6 @@ private fun LibraryEntryRow(
                             color = colors.teal,
                         )
                     }
-                }
-                val score = entry.score ?: 0.0
-                if (score > 0) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "Sua nota: ${formatScore(score / 10.0)}/10",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textTertiary,
-                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
@@ -719,7 +656,7 @@ private fun LibraryEditDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Nota: " + if (hasScore) "${score.toInt()}/10" else "sem nota",
+                    "Nota: " + if (hasScore) "${score.toInt()}/10" else "—",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.text,
                 )

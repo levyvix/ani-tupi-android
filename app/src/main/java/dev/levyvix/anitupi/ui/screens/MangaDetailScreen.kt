@@ -72,7 +72,7 @@ fun MangaDetailScreen(
             state.loading -> {
                 Column(Modifier.fillMaxSize()) {
                     DetailBackRow(onBack = onBack)
-                    LoadingState(label = "Carregando mangá…", modifier = Modifier.weight(1f))
+                    LoadingState(modifier = Modifier.weight(1f))
                 }
             }
             state.error != null && detail == null -> {
@@ -115,16 +115,6 @@ fun MangaDetailScreen(
                                         if (status != null) Pill(status)
                                         detail.year?.let { Pill(it.toString()) }
                                     }
-                                }
-                                if (detail.tags.isNotEmpty()) {
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        detail.tags.take(4).joinToString(" · "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textTertiary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
                             }
                         }
@@ -191,7 +181,7 @@ fun MangaDetailScreen(
                     }
                     when {
                         state.chaptersLoading -> {
-                            item { LoadingState(label = "Carregando capítulos…") }
+                            item { LoadingState() }
                         }
                         state.chaptersError != null -> {
                             item {
@@ -206,7 +196,6 @@ fun MangaDetailScreen(
                                 EmptyState(
                                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                                     title = "Nenhum capítulo em português",
-                                    description = "Este mangá ainda não tem capítulos traduzidos para pt-BR no MangaDex.",
                                 )
                             }
                         }
@@ -258,28 +247,14 @@ private fun ChapterRow(
         contentPadding = 12.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    MangaFormat.chapterLabel(chapter.number, chapter.title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta =
-                    listOfNotNull(
-                        chapter.volume?.let { "Vol. $it" },
-                        chapter.pages?.takeIf { it > 0 }?.let { "$it páginas" },
-                    ).joinToString(" · ")
-                if (meta.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textTertiary,
-                    )
-                }
-            }
+            Text(
+                MangaFormat.chapterLabel(chapter.number, chapter.title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             if (highlighted) {
                 Spacer(Modifier.width(8.dp))
                 Pill(

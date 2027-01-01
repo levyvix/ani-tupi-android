@@ -442,14 +442,6 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFD0D0D0),
                 )
-                state.episode?.let { ep ->
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        ep.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF8E8E8E),
-                    )
-                }
             }
         } else if (isBuffering && state.error == null) {
             CircularProgressIndicator(
@@ -597,7 +589,7 @@ fun PlayerScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            formatSpeed(speed) + if (speed == 1f) "  · padrão" else "",
+                                            formatSpeed(speed),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = if (selected) colors.accent else Color(0xFFEDEDED),
                                         )
@@ -738,7 +730,7 @@ fun PlayerScreen(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    "Pular intro +${skipIntroSeconds}s",
+                                    "Pular intro",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
                                 )
@@ -924,7 +916,12 @@ fun PlayerScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             if (current) {
-                                Text("agora", style = MaterialTheme.typography.labelSmall, color = colors.accent)
+                                Box(
+                                    Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accent),
+                                )
                             }
                         }
                     }
@@ -1004,15 +1001,6 @@ fun PlayerScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (sleepDeadlineMs > 0L) {
-                            "Pausa automática em ${SleepTimer.formatRemaining(sleepRemainingMs)}."
-                        } else {
-                            "Pausar a reprodução automaticamente depois de:"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textWeak,
-                    )
                     SleepTimer.OPTIONS_MINUTES.forEach { minutes ->
                         val shape = RoundedCornerShape(Dimens.smallRadius)
                         Row(
@@ -1094,15 +1082,6 @@ private fun SequelOfferDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (anyReleased) {
-                        "Você chegou ao fim dos episódios disponíveis desta temporada."
-                    } else {
-                        "A próxima temporada ainda não foi lançada, mas você pode abrir a página para acompanhar."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textWeak,
-                )
                 sequels.forEach { sequel ->
                     val shape = RoundedCornerShape(Dimens.smallRadius)
                     Row(

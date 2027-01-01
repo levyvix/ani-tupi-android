@@ -67,7 +67,6 @@ import dev.levyvix.anitupi.data.anilist.AlListEntry
 import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.Episode
-import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.data.model.RelatedAnime
 import dev.levyvix.anitupi.domain.AniListRules
 import dev.levyvix.anitupi.domain.AudioTrack
@@ -147,7 +146,7 @@ fun DetailScreen(
 
     Box(Modifier.fillMaxSize().background(colors.canvas)) {
         if (state.loading) {
-            LoadingState(label = "Carregando anime…", modifier = Modifier.align(Alignment.Center))
+            LoadingState(modifier = Modifier.align(Alignment.Center))
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -157,8 +156,6 @@ fun DetailScreen(
                     HeroHeader(
                         media = state.media,
                         title = state.title,
-                        historyEntry = historyEntry,
-                        progress = maxWatched,
                     )
                 }
                 item {
@@ -299,25 +296,8 @@ fun DetailScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(7.dp))
-                            Text(
-                                "Em Todas, os episódios de todas as fontes aparecem na ordem de prioridade do ani-tupi; " +
-                                    "escolher uma fonte filtra a lista.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textTertiary,
-                            )
                             Spacer(Modifier.height(18.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "Episódios",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.text,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (state.episodes.isNotEmpty()) {
-                                    Pill("${state.episodes.size} disponíveis")
-                                }
-                            }
+                            Text("Episódios", style = MaterialTheme.typography.titleLarge, color = colors.text)
                             if (hasDualAudio) {
                                 Spacer(Modifier.height(8.dp))
                                 AudioToggle(
@@ -331,14 +311,11 @@ fun DetailScreen(
                 } else if (!state.loading) {
                     item {
                         if (!state.sourcesDone) {
-                            LoadingState(label = "Procurando fontes disponíveis…")
+                            LoadingState()
                         } else {
                             EmptyState(
                                 icon = Icons.Rounded.PlayArrow,
                                 title = "Nenhuma fonte encontrada",
-                                description =
-                                    "Nenhum plugin habilitado retornou este anime. " +
-                                        "Tente buscar por outro título ou habilite mais fontes em Ajustes.",
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
                         }
@@ -346,7 +323,7 @@ fun DetailScreen(
                 }
 
                 if (state.episodesLoading) {
-                    item { LoadingState(label = "Buscando episódios na fonte…") }
+                    item { LoadingState() }
                 } else if (state.episodesError != null && state.episodes.isEmpty()) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -440,7 +417,6 @@ fun DetailScreen(
 
     if (showDownloadDialog) {
         DownloadRangeDialog(
-            episodeCount = state.episodes.size,
             firstEpisode = state.episodes.firstOrNull()?.number ?: 1,
             lastEpisode = state.episodes.lastOrNull()?.number ?: 1,
             onDismiss = { showDownloadDialog = false },
@@ -473,8 +449,6 @@ fun DetailScreen(
 private fun HeroHeader(
     media: AlMedia?,
     title: String,
-    historyEntry: HistoryEntry?,
-    progress: Int,
 ) {
     val colors = LocalAniColors.current
     val backdrop = media?.bannerImage ?: media?.cover
@@ -520,18 +494,6 @@ private fun HeroHeader(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            val alt =
-                media?.title?.romaji?.takeIf { it.isNotBlank() && it != mainTitle }
-            if (alt != null) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    alt,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFB8B8B8),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
             Spacer(Modifier.height(10.dp))
             if (media != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -549,15 +511,6 @@ private fun HeroHeader(
                         }
                     }
                 }
-            }
-            if (progress > 0) {
-                Spacer(Modifier.height(8.dp))
-                val total = media?.totalEpisodes ?: historyEntry?.totalEpisodes ?: 0
-                Text(
-                    "Assistindo · EP $progress" + if (total > 0) " de $total" else "",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accent,
-                )
             }
         }
     }
@@ -619,23 +572,11 @@ private fun RelatedAnimeCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    anime.relationLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (highlighted) colors.accent else colors.textTertiary,
-                )
-                if (!anime.isReleased) {
-                    Text("· em breve", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                } else if (anime.isSeason) {
-                    anime.episodes?.takeIf { it > 0 }?.let { eps ->
-                        Text("· $eps eps", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                    }
-                }
-            }
+            Text(
+                anime.relationLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlighted) colors.accent else colors.textTertiary,
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 anime.title,
@@ -724,16 +665,14 @@ private fun EpisodeRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                buildString {
-                    append("Temporada ${episode.season}")
-                    if (sourceLabel != null) append(" · $sourceLabel")
-                    if (watched) append(" · assistido")
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (watched) colors.success else colors.textTertiary,
-            )
+            if (sourceLabel != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    sourceLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textTertiary,
+                )
+            }
         }
         if (downloading) {
             CircularProgressIndicator(
@@ -760,7 +699,6 @@ private fun EpisodeRow(
 
 @Composable
 private fun DownloadRangeDialog(
-    episodeCount: Int,
     firstEpisode: Int,
     lastEpisode: Int,
     onDismiss: () -> Unit,
@@ -773,12 +711,6 @@ private fun DownloadRangeDialog(
         title = { Text("Baixar episódios", color = LocalAniColors.current.text) },
         text = {
             Column {
-                Text(
-                    "$episodeCount episódios disponíveis (EP $firstEpisode–$lastEpisode). Use 1-12, 5, ou 5- para baixar até o fim.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalAniColors.current.textWeak,
-                )
-                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = range,
                     onValueChange = { range = it },
@@ -867,7 +799,7 @@ private fun AniListEditDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Nota: ${score.toInt()}/10" + if (score == 0.0) " (sem nota)" else "",
+                    "Nota: " + if (score == 0.0) "—" else "${score.toInt()}/10",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.text,
                 )

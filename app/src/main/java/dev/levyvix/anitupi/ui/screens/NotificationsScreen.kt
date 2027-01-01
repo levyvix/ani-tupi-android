@@ -79,7 +79,6 @@ fun NotificationsScreen(
                 Spacer(Modifier.width(4.dp))
                 ScreenTitle(
                     title = "Notificações",
-                    subtitle = "Novos episódios, animes adicionados e downloads.",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -91,9 +90,6 @@ fun NotificationsScreen(
                 EmptyState(
                     icon = Icons.Outlined.NotificationsNone,
                     title = "Nenhuma notificação",
-                    description =
-                        "Quando sair um episódio novo, um anime entrar na sua lista ou um download terminar, " +
-                            "você fica sabendo aqui.",
                 )
             }
         } else {
@@ -102,16 +98,7 @@ fun NotificationsScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        when (unread) {
-                            0 -> "Tudo em dia"
-                            1 -> "1 não lida"
-                            else -> "$unread não lidas"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textWeak,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Spacer(Modifier.weight(1f))
                     if (unread > 0) {
                         TextButton(onClick = viewModel::markAllRead) {
                             Text("Marcar lidas", style = MaterialTheme.typography.labelLarge, color = colors.accent)
@@ -144,7 +131,7 @@ fun NotificationsScreen(
             title = { Text("Limpar notificações", color = colors.text) },
             text = {
                 Text(
-                    "Isso remove todas as notificações salvas neste aparelho. Não dá para desfazer.",
+                    "Não dá para desfazer.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textWeak,
                 )

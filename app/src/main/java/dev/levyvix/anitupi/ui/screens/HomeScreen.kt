@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import dev.levyvix.anitupi.data.anilist.AlMedia
 import dev.levyvix.anitupi.data.anilist.AlStatus
 import dev.levyvix.anitupi.data.model.HistoryEntry
 import dev.levyvix.anitupi.domain.AiringRules
@@ -60,7 +57,6 @@ import dev.levyvix.anitupi.ui.components.Pill
 import dev.levyvix.anitupi.ui.components.PosterTile
 import dev.levyvix.anitupi.ui.components.ScreenTitle
 import dev.levyvix.anitupi.ui.components.SectionHeader
-import dev.levyvix.anitupi.ui.theme.Dimens
 import dev.levyvix.anitupi.ui.theme.LocalAniColors
 
 @Composable
@@ -140,7 +136,6 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle(
                     title = "ani-tupi",
-                    subtitle = "Seu anime, sem sair do celular.",
                     modifier = Modifier.weight(1f),
                 )
                 Box {
@@ -222,7 +217,6 @@ fun HomeScreen(
                         color = colors.textTertiary,
                         modifier = Modifier.weight(1f),
                     )
-                    Pill("11 fontes")
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -234,18 +228,11 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Explore, null, tint = colors.textWeak, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Explorar catálogo",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.text,
-                        )
-                        Text(
-                            "Filtre por temporada, ano, formato, gênero e mais",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textTertiary,
-                        )
-                    }
+                    Text(
+                        "Explorar catálogo",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.text,
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -262,18 +249,11 @@ fun HomeScreen(
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Mangás",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.text,
-                        )
-                        Text(
-                            "Leia capítulos online pelo MangaDex",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textTertiary,
-                        )
-                    }
+                    Text(
+                        "Mangás",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.text,
+                    )
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -292,18 +272,12 @@ fun HomeScreen(
                     contentPadding = 12.dp,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Nova versão disponível",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.text,
-                            )
-                            Text(
-                                "${availableUpdate.info.tag} · toque para atualizar",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Nova versão disponível",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Pill("Atualizar", color = colors.onAccent, background = colors.accent, border = null)
                     }
                 }
@@ -355,7 +329,7 @@ fun HomeScreen(
         }
 
         if (state.loading) {
-            item { LoadingState(label = "Carregando catálogo do AniList…") }
+            item { LoadingState() }
         } else if (state.error != null && state.trending.isEmpty()) {
             item {
                 ErrorState(
@@ -380,7 +354,6 @@ fun HomeScreen(
                             PosterTile(
                                 title = media.displayTitle,
                                 cover = media.cover,
-                                subtitle = media.subtitleLine(),
                                 badge = if (index < 3) "#${index + 1}" else null,
                                 modifier = Modifier.width(128.dp),
                                 onClick = { onOpenAnime(media.id) },
@@ -404,7 +377,6 @@ fun HomeScreen(
                             PosterTile(
                                 title = media.displayTitle,
                                 cover = media.cover,
-                                subtitle = media.subtitleLine(),
                                 modifier = Modifier.width(128.dp),
                                 onClick = { onOpenAnime(media.id) },
                             )
@@ -428,7 +400,6 @@ fun HomeScreen(
                             PosterTile(
                                 title = media.displayTitle,
                                 cover = media.cover,
-                                subtitle = media.nextEpisodeLabel(),
                                 badge = ep?.let { "EP $it" },
                                 modifier = Modifier.width(128.dp),
                                 onClick = { onOpenAnime(media.id) },
@@ -439,61 +410,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        item {
-            HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 0.dp) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Acompanhe seus lançamentos",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Baixe episódios novos automaticamente enquanto você vive a vida.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textWeak,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(Dimens.smallRadius))
-                            .background(colors.accent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = colors.onAccent)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun AlMedia.subtitleLine(): String {
-    val parts =
-        listOfNotNull(
-            format,
-            seasonYear?.toString(),
-            averageScore?.let { "$it%" },
-        )
-    return parts.joinToString(" · ")
-}
-
-private fun AlMedia.nextEpisodeLabel(): String {
-    val airing = nextAiringEpisode ?: return "Em lançamento"
-    val seconds = airing.timeUntilAiring ?: 0
-    val days = seconds / 86400
-    val hours = (seconds % 86400) / 3600
-    return when {
-        days > 0 -> "próximo EP em ${days}d ${hours}h"
-        hours > 0 -> "próximo EP em ${hours}h"
-        else -> "próximo EP em breve"
     }
 }
 
@@ -523,21 +439,7 @@ private fun NewEpisodeCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                val statusText =
-                    if (item.finished) {
-                        "Finalizado · você viu ${item.watched} de ${item.aired}"
-                    } else {
-                        "Você viu EP ${item.watched} · já saiu EP ${item.aired}"
-                    }
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textWeak,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(8.dp))
                 Pill(
                     text = if (item.behind == 1) "1 episódio atrasado" else "${item.behind} episódios atrasados",
                     color = colors.onAccent,

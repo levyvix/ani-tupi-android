@@ -94,7 +94,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
     ) {
         item {
-            ScreenTitle("Ajustes", subtitle = "Aparência, conta, fontes e downloads.")
+            ScreenTitle("Ajustes")
             Spacer(Modifier.height(16.dp))
             if (message != null) {
                 HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
@@ -141,18 +141,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Avançar automaticamente",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.text,
-                            )
-                            Text(
-                                "Inicia o próximo episódio quando o atual termina",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Avançar automaticamente",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(
                             checked = settings.autoNext,
                             onCheckedChange = viewModel::setAutoNext,
@@ -173,11 +167,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         "Velocidade padrão",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.text,
-                    )
-                    Text(
-                        "Usada ao abrir qualquer episódio",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textWeak,
                     )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
@@ -214,11 +203,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.text,
                     )
-                    Text(
-                        "Quanto o botão Pular intro avança no episódio",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textWeak,
-                    )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -254,11 +238,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.text,
                     )
-                    Text(
-                        "Ao abrir um vídeo",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textWeak,
-                    )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         listOf(
@@ -292,18 +271,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     DividerLine()
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Manter tela ligada",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.text,
-                            )
-                            Text(
-                                "Evita que a tela apague durante a reprodução",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Manter tela ligada",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(
                             checked = settings.keepScreenOn,
                             onCheckedChange = viewModel::setKeepScreenOn,
@@ -326,18 +299,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             SectionHeader("Privacidade")
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Modo anônimo",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.text,
-                        )
-                        Text(
-                            "Não salva histórico, posição de reprodução nem progresso no AniList",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textWeak,
-                        )
-                    }
+                    Text(
+                        "Modo anônimo",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(
                         checked = settings.incognito,
                         onCheckedChange = viewModel::setIncognito,
@@ -376,11 +343,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.text,
                                 )
-                                Text(
-                                    "Progresso e listas sincronizados",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.teal,
-                                )
                             }
                         }
                         Spacer(Modifier.height(14.dp))
@@ -397,12 +359,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.text,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Entre pela aba Biblioteca para ver e editar sua lista do AniList. O app funciona normalmente sem login.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textWeak,
-                        )
                     }
                 }
             }
@@ -410,8 +366,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
 
         item {
-            val enabledCount = viewModel.plugins.count { settings.enabledPlugins?.contains(it.name) ?: true }
-            SectionHeader("Fontes de anime", actionLabel = "$enabledCount/${viewModel.plugins.size} ativas")
+            SectionHeader("Fontes de anime")
             HairlineCard(modifier = Modifier.fillMaxWidth(), contentPadding = 4.dp) {
                 Column {
                     viewModel.plugins.forEachIndexed { index, plugin ->
@@ -420,18 +375,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    plugin.displayName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.text,
-                                )
-                                Text(
-                                    plugin.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textTertiary,
-                                )
-                            }
+                            Text(
+                                plugin.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
+                            )
                             Switch(
                                 checked = enabled,
                                 onCheckedChange = { viewModel.togglePlugin(plugin.name, it) },
@@ -457,14 +406,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Downloads em paralelo", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            Text(
-                                "Quantos episódios baixar ao mesmo tempo",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Downloads em paralelo",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Pill("${settings.maxParallelDownloads}")
                     }
                     Slider(
@@ -476,14 +423,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
 
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Baixar só no Wi-Fi", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            Text(
-                                "A fila aguarda uma rede Wi-Fi para baixar",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Baixar só no Wi-Fi",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(
                             checked = settings.downloadWifiOnly,
                             onCheckedChange = viewModel::setDownloadWifiOnly,
@@ -497,11 +442,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Column {
                         Text("Qualidade dos downloads HLS", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                        Text(
-                            "Baixa só uma resolução em fontes HLS com várias qualidades. MP4 mantém o arquivo da fonte.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textWeak,
-                        )
                         Spacer(Modifier.height(7.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DownloadQuality.OPTIONS.forEach { option ->
@@ -530,14 +470,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Backup automático dos downloads", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            Text(
-                                "Copia cada episódio concluído para Downloads/ani-tupi/downloads. Ocupa o dobro do espaço e vem desligado por padrão.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
+                        Text(
+                            "Backup automático dos downloads",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
                         Switch(
                             checked = settings.downloadAutoBackup,
                             onCheckedChange = viewModel::setDownloadAutoBackup,
@@ -549,32 +487,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Monitor de lançamentos", style = MaterialTheme.typography.titleMedium, color = colors.text)
-                            Text(
-                                "Baixa automaticamente episódios novos dos animes que você está assistindo no AniList.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textWeak,
-                            )
-                        }
-                        Switch(
-                            checked = settings.airingAutoDownload,
-                            onCheckedChange = { /* controlado na aba Downloads */ },
-                            enabled = false,
-                            colors =
-                                SwitchDefaults.colors(
-                                    checkedThumbColor = colors.onAccent,
-                                    checkedTrackColor = colors.accent,
-                                ),
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Ative e acompanhe o monitor na aba Downloads → Lançamentos.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textTertiary,
-                    )
                 }
             }
             Spacer(Modifier.height(22.dp))
@@ -585,19 +497,17 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Versão instalada",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.text,
-                            )
-                            Text(
-                                viewModel.currentVersion,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textWeak,
-                            )
-                        }
-                        Pill("GitHub Releases")
+                        Text(
+                            "Versão instalada",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            viewModel.currentVersion,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textWeak,
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     when (val update = updateState) {
@@ -688,13 +598,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 color = colors.danger,
                             )
                         }
-                        else -> {
-                            Text(
-                                "Verifica a última release publicada no GitHub e instala o APK novo por cima do atual.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textWeak,
-                            )
-                        }
+                        else -> Unit
                     }
                     Spacer(Modifier.height(12.dp))
                     if (updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading) {
@@ -716,13 +620,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         "Token do GitHub (opcional)",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.text,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "Só é necessário enquanto o repositório de releases for privado. " +
-                            "Use um token com leitura de Releases/Contents.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textWeak,
                     )
                     Spacer(Modifier.height(8.dp))
                     var githubTokenInput by remember { mutableStateOf(settings.githubToken.orEmpty()) }
@@ -746,25 +643,13 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
 
         item {
-            SectionHeader("Dados e sobre")
+            SectionHeader("Dados")
             HairlineCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     SecondaryButton(
                         text = "Limpar histórico local",
                         onClick = viewModel::clearHistory,
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "ani-tupi para Android · 0.1.0",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.text,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "Port não oficial do ani-tupi (GPL-3.0) com 11 plugins de fontes, integração AniList e downloads offline.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textWeak,
                     )
                 }
             }
