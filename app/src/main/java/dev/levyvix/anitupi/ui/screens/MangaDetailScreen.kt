@@ -108,6 +108,16 @@ fun MangaDetailScreen(
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (detail.englishTitle != null) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        detail.englishTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textWeak,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 val status = MangaFormat.statusLabel(detail.status)
                                 if (status != null || detail.year != null) {

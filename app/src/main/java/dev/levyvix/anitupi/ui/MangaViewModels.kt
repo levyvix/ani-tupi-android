@@ -221,6 +221,7 @@ class MangaDetailViewModel(
             MangaHistoryEntry(
                 mangaId = detail.id,
                 title = detail.title,
+                englishTitle = detail.englishTitle,
                 coverUrl = detail.coverUrl,
                 chapterId = chapter.id,
                 chapterNumber = chapter.number,

@@ -338,6 +338,7 @@ fun PosterTile(
     title: String,
     cover: String?,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     badge: String? = null,
     onClick: () -> Unit,
 ) {
@@ -367,6 +368,15 @@ fun PosterTile(
             overflow = TextOverflow.Ellipsis,
             lineHeight = MaterialTheme.typography.titleSmall.lineHeight,
         )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textTertiary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

@@ -30,6 +30,19 @@ class MangaFormatTest {
     }
 
     @Test
+    fun extractsEnglishTitleFromTitleOrAltTitles() {
+        assertEquals(
+            "Solo Leveling",
+            MangaFormat.extractEnglishTitle(
+                title = mapOf("ko-ro" to "Na Honjaman Level-Up"),
+                altTitles = listOf(mapOf("pt-br" to "Jogador solo"), mapOf("en" to "Solo Leveling")),
+            ),
+        )
+        assertEquals("English Canonical", MangaFormat.extractEnglishTitle(mapOf("en" to " English Canonical ")))
+        assertNull(MangaFormat.extractEnglishTitle(mapOf("pt-br" to "Jogador solo")))
+    }
+
+    @Test
     fun buildsCoverUrlsAndRejectsMissingData() {
         assertEquals(
             "https://uploads.mangadex.org/covers/abc/file.jpg.512.jpg",
@@ -108,7 +121,7 @@ class MangaFormatTest {
                   "id": "manga-1",
                   "attributes": {
                     "title": {"ko-ro": "Original"},
-                    "altTitles": [{"pt-br": "Título em Português"}],
+                    "altTitles": [{"pt-br": "Título em Português"}, {"en": "English Title"}],
                     "description": {"en": "English description", "pt-br": "Descrição em português"},
                     "status": "ongoing",
                     "year": 2024,
@@ -117,21 +130,31 @@ class MangaFormatTest {
                   "relationships": [
                     {"type": "cover_art", "attributes": {"fileName": "capa.jpg"}}
                   ]
+                },
+                {
+                  "id": "manga-2",
+                  "attributes": {
+                    "title": {"en": "Only English"},
+                    "altTitles": []
+                  }
                 }
               ]
             }
             """.trimIndent()
 
         val list = MangaClient.parseMangaList(json)
-        assertEquals(1, list.size)
+        assertEquals(2, list.size)
         val manga = list.first()
         assertEquals("manga-1", manga.id)
         assertEquals("Título em Português", manga.title)
+        assertEquals("English Title", manga.englishTitle)
         assertEquals("Descrição em português", manga.description)
         assertEquals("ongoing", manga.status)
         assertEquals(2024, manga.year)
         assertEquals("https://uploads.mangadex.org/covers/manga-1/capa.jpg.256.jpg", manga.coverUrl)
         assertEquals(listOf("Action"), manga.tags)
+        assertEquals("Only English", list[1].title)
+        assertNull(list[1].englishTitle)
     }
 
     @Test
