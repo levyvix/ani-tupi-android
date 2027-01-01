@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/levyvix/ani-tupi-android/compare/v0.15.0...v0.16.0) (2027-01-01)
+
+
+### Features
+
+* **manga:** exibe o título em inglês junto do título localizado ([#79](https://github.com/levyvix/ani-tupi-android/issues/79)) ([bbdc300](https://github.com/levyvix/ani-tupi-android/commit/bbdc3004ad56574b5e3fd16e2d2ccdb78285df53))
+
+
+### Code Refactoring
+
+* **ui:** remove taglines, textos de ajuda e rótulos secundários ([#77](https://github.com/levyvix/ani-tupi-android/issues/77)) ([45e4083](https://github.com/levyvix/ani-tupi-android/commit/45e40831ad5643cadaaa9f601d075906c9b3afe0))
+
 ## [0.15.0](https://github.com/levyvix/ani-tupi-android/compare/v0.14.0...v0.15.0) (2026-12-27)
 
 
